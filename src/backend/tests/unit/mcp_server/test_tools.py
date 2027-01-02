@@ -12,6 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.common.enums import ReminderType, TenantRole
+from app.domain.models.site import Site
+from app.domain.services.site_service import SiteService
 from app.mcp_server.context import ToolContext
 from app.mcp_server.principal import McpPrincipal, McpTenantMembership
 from app.mcp_server.tools.care import ConfirmCareTask, GetDueCareTasks
@@ -281,6 +283,22 @@ async def test_create_site_sets_tenant_key():
     result = await tool.execute(_ctx(site_service=svc), CreateSite.Input(name="Balcony"))
     assert created["tenant_key"] == "home"
     assert result.data["site_key"] == "site-1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("label", ["8a", " 8A "])
+async def test_create_site_stores_a_zone_as_the_sites_hardiness_zone(label: str) -> None:
+    """#3517: the agent names it ``climate_zone``; every reader prefers ``hardiness_zone``."""
+    stored: list[Site] = []
+    repo = SimpleNamespace(create_site=lambda site: stored.append(site) or site)
+
+    await CreateSite().execute(
+        _ctx(site_service=SiteService(repo)),  # type: ignore[arg-type]
+        CreateSite.Input(name="Balcony", climate_zone=label),
+    )
+
+    (site,) = stored
+    assert (site.hardiness_zone, site.climate_zone, site.hardiness_zone_source) == ("8a", "8a", "manual")
 
 
 @pytest.mark.asyncio

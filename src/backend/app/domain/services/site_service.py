@@ -21,7 +21,7 @@ from app.domain.engines.site_frost_dates import (
     zone_frost_updates,
     zone_reference_date,
 )
-from app.domain.engines.site_hardiness_zone import created_zone_updates, edited_zone_updates
+from app.domain.engines.site_hardiness_zone import created_zone_updates, edited_zone
 from app.domain.engines.water_mix_engine import WaterSourceValidator, WaterSourceWarning
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.tank_repository import ITankRepository
@@ -153,6 +153,10 @@ class _UnderlayDiscard(Protocol):
     async def discard(self, attachment_key: str | None, *, keep: str | None, tenant_key: str) -> None: ...
 
 
+#: The two body fields that name a site's zone.
+_ZONE_FIELDS = frozenset({"climate_zone", "hardiness_zone"})
+
+
 def _apply(site: Site, updates: dict[str, Any]) -> None:
     for name, value in updates.items():
         setattr(site, name, value)
@@ -276,7 +280,7 @@ class SiteService:
 
         ``zone_fields_sent`` does the same for ``climate_zone`` and ``hardiness_zone`` (REQ-039 §2, #3517): a zone
         chosen in either becomes the site's zone with the source ``manual``, a save that leaves it alone keeps a
-        derived zone as it is. The rules are in :func:`edited_zone_updates`.
+        derived zone as it is. The rules are in :func:`edited_zone`.
         """
         existing = self.get_site(key, tenant_key=tenant_key)
         if keep_soil_water_capacity_default:
@@ -304,23 +308,25 @@ class SiteService:
         # Below the lead the value passed the gate only because it equals the copy read here; writing it back would
         # overwrite a change the lead made since that read. So it is never written for a non-lead (security review).
         write_capacity_default = not keep_soil_water_capacity_default and role == TenantRole.LEAD
-        zone_updates: dict[str, Any] = edited_zone_updates(site, existing, zone_fields_sent)
+        zone_edit = edited_zone(site, existing, zone_fields_sent)
+        zone_updates: dict[str, Any] = zone_edit.updates
         _apply(site, zone_updates)
         cleared = (
             *(name for name, value in zone_updates.items() if value is None and getattr(existing, name) is not None),
             *self._apply_frost_dates(site, existing, frost_dates_sent),
         )
-        if cleared:
-            updated = self._repo.update_site(
-                key, site, write_soil_water_capacity_default=write_capacity_default, cleared=cleared
-            )
-        else:
-            updated = self._repo.update_site(key, site, write_soil_water_capacity_default=write_capacity_default)
-        if (site.hardiness_zone, site.hardiness_zone_source) != (
-            existing.hardiness_zone,
-            existing.hardiness_zone_source,
-        ):
-            self._assign_zone(key, site)
+        updated = self._repo.update_site(
+            key,
+            site,
+            write_soil_water_capacity_default=write_capacity_default,
+            cleared=cleared,
+            untouched=zone_edit.untouched,
+        )
+        # Also for a zone sent as it is stored: the edge write may have failed after the site write, and the client
+        # sends the same body again. From the stored site, which a derivation may have changed since the read.
+        names_zone = zone_fields_sent is None or not _ZONE_FIELDS.isdisjoint(zone_fields_sent)
+        if names_zone or "hardiness_zone" not in zone_edit.untouched:
+            self._assign_zone(key, updated)
         return updated
 
     def _assign_zone(self, key: SiteKey, site: Site) -> None:
@@ -331,7 +337,10 @@ class SiteService:
             self._zone_assignments.unassign_site(key)
             return
         self._zone_assignments.assign_site_to_zone(
-            key, site.hardiness_zone, source=site.hardiness_zone_source, resolved_at=datetime.now(UTC)
+            key,
+            site.hardiness_zone,
+            source=site.hardiness_zone_source,
+            resolved_at=site.hardiness_zone_resolved_at or datetime.now(UTC),
         )
 
     def _apply_frost_dates(self, site: Site, existing: Site, sent: Collection[str] | None) -> tuple[str, ...]:
@@ -341,7 +350,8 @@ class SiteService:
         parallel one, and an unchanged zone value keeps its origin. A cleared date takes the zone's reference value
         where the zone has one, else it is nulled and the sowing calendar assumes the default. The same happens to an
         unchanged zone value when the edit changes the zone label: beside another label it would match no zone, and
-        the zone resolution would take it for an entered date. An unset date takes the value of a newly chosen zone.
+        the zone resolution would take it for an entered date. An unset date takes the value of a zone
+        that is new in ``hardiness_zone``, also when ``climate_zone`` named it before: nothing filled it then.
         """
         cleared: list[str] = []
         old_zone, new_zone, year = self._zone_of(existing), self._zone_of(site), today_utc().year
@@ -352,9 +362,10 @@ class SiteService:
                 setattr(site, source_field, None)
             was_sent = value is not None if sent is None else field in sent
             unchanged = stored is None if value is None else stored is not None and same_day_of_year(value, stored)
-            follows_label = old_zone != new_zone and (
-                is_zone_value(existing, field, old_zone)
-                or (stored is None and zone_reference_date(field, new_zone, year) is not None)
+            follows_label = (old_zone != new_zone and is_zone_value(existing, field, old_zone)) or (
+                stored is None
+                and site.hardiness_zone != existing.hardiness_zone
+                and zone_reference_date(field, new_zone, year) is not None
             )
             if (not was_sent or unchanged) and not follows_label:
                 setattr(site, field, None)

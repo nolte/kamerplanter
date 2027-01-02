@@ -461,12 +461,18 @@ The response names the origin in `last_frost_date_source` and `first_frost_date_
 
 | Body | Effect |
 |------|--------|
-| `hardiness_zone` set | This zone, origin `manual`. If it equals the stored value and `climate_zone` names a new zone, `climate_zone` applies |
+| `hardiness_zone` with another zone than stored | This zone, origin `manual` |
+| `hardiness_zone` as stored | Counts as unchanged: zone and origin stay, unless `climate_zone` names a new zone. An empty `climate_zone` beside it is ignored |
 | `climate_zone` with another zone (`1a`–`13b`) than stored | This zone, origin `manual` |
 | `climate_zone: ""`, not empty before | No zone any more |
 | `climate_zone: ""` and `hardiness_zone: null` | No zone any more, even if `climate_zone` was empty already |
-| Both left out, or `climate_zone` as stored | Zone and origin stay |
-| `climate_zone` with other text | The text is stored and never used as a zone; `hardiness_zone` stays |
+| Both left out or as stored | Zone and origin stay. A zone that only `climate_zone` holds so far is taken over as `hardiness_zone` with the origin `manual` |
+| Keep a derived zone as `manual` with the same value | Two calls: first `climate_zone: ""` with `hardiness_zone: null`, then `hardiness_zone` with the zone |
+| `climate_zone` with other text | The text is stored and never becomes `hardiness_zone`; the stored zone stays |
+
+`hardiness_zone` takes only `1a` to `13b`; anything else is answered with `422`. Case and surrounding blanks do not count in either field.
+
+Exception: if the site has no `hardiness_zone`, the hardiness traffic light reads the text in `climate_zone` and also recognises a zone number such as `7` or `USDA 7b` in it. Frost dates do not use such text.
 
 A chosen zone fills empty frost dates with its reference value and replaces earlier reference values; entered dates stay.
 

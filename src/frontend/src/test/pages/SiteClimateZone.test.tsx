@@ -16,7 +16,7 @@ vi.mock('react-router-dom', async (orig) => {
   return { ...actual, useParams: () => ({ key: 'site-1' }), useNavigate: () => vi.fn() };
 });
 
-function renderSite(fields: Record<string, unknown>): Record<string, unknown>[] {
+function renderSite(fields: Record<string, unknown>, detected?: Record<string, unknown>): Record<string, unknown>[] {
   const bodies: Record<string, unknown>[] = [];
   const site = {
     key: 'site-1',
@@ -34,6 +34,10 @@ function renderSite(fields: Record<string, unknown>): Record<string, unknown>[] 
   };
   server.use(
     http.get('/api/v1/t/:tenant/sites/:key', () => HttpResponse.json(site)),
+    http.post('/api/v1/t/:tenant/sites/:key/resolve-hardiness-zone', () => {
+      Object.assign(site, detected);
+      return HttpResponse.json({ site_key: 'site-1', zone: null, ...site });
+    }),
     http.get('/api/v1/t/:tenant/sites/:key/sensors', () => HttpResponse.json([])),
     http.put('/api/v1/t/:tenant/sites/:key', async ({ request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
@@ -102,7 +106,7 @@ describe('Site form — climate zone', () => {
     const user = userEvent.setup();
 
     expect(within(await zoneField()).getByRole('combobox')).toHaveTextContent('7b');
-    expect(screen.getByTestId('climate-zone-without-effect')).toHaveTextContent(stored);
+    expect(within(await zoneField()).getByRole('combobox')).toHaveAccessibleDescription(new RegExp(stored));
 
     await choose(user, '8a');
     await save(user, bodies);
@@ -122,5 +126,53 @@ describe('Site form — climate zone', () => {
     await save(user, bodies);
 
     expect(bodies[0]).toMatchObject({ climate_zone: '8a', hardiness_zone: '8a' });
+  });
+
+  it('reads another spelling of the same zone as no other value', async () => {
+    renderSite({ climate_zone: '7B' });
+
+    await zoneField();
+    expect(screen.queryByTestId('climate-zone-without-effect')).toBeNull();
+  });
+
+  const gps = { gps_coordinates: [52.5, 13.4] };
+  const nameInput = async () => within(await screen.findByTestId('form-field-name')).getByRole('textbox');
+
+  it('keeps unsaved edits when the detection keeps the zone', async () => {
+    const bodies = renderSite({ ...gps, hardiness_zone_source: 'manual' });
+    const user = userEvent.setup();
+
+    await user.type(await nameInput(), ' 2');
+    await choose(user, '8a');
+    await user.click(screen.getByTestId('hardiness-detect-button'));
+    await screen.findByText(/chosen by hand and stays/);
+
+    expect(await nameInput()).toHaveValue('Garden 2');
+    await save(user, bodies);
+    expect(bodies[0]).toMatchObject({ name: 'Garden 2', hardiness_zone: '8a' });
+  });
+
+  it('refreshes zone and frost dates after a detection and keeps the other unsaved edits', async () => {
+    const bodies = renderSite(gps, {
+      climate_zone: '6b',
+      hardiness_zone: '6b',
+      last_frost_date_avg: '2027-05-09',
+      last_frost_date_source: 'zone',
+    });
+    const user = userEvent.setup();
+
+    await user.type(await nameInput(), ' 2');
+    await choose(user, '8a');
+    await user.click(screen.getByTestId('hardiness-detect-button'));
+    await waitFor(async () => expect(within(await zoneField()).getByRole('combobox')).toHaveTextContent('6b'));
+
+    expect(await nameInput()).toHaveValue('Garden 2');
+    expect(
+      within(screen.getByTestId('form-field-frost_dates.last_frost_date_avg.day')).getByRole('spinbutton'),
+    ).toHaveValue(9);
+    await save(user, bodies);
+    expect(bodies[0]).toMatchObject({ name: 'Garden 2' });
+    expect(bodies[0]).not.toHaveProperty('hardiness_zone');
+    expect(bodies[0]).not.toHaveProperty('last_frost_date_avg');
   });
 });

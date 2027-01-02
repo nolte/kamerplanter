@@ -825,9 +825,13 @@ class Location(BaseModel):
         return derived if derived is not None else self.orientation
 
 
-def is_hardiness_zone_label(value: str) -> bool:
-    """Whether *value* is a USDA half-zone label, ``1a`` to ``13b`` (``Site.climate_zone`` is free text)."""
-    return _KNOWN_ZONE_PATTERN.fullmatch(value) is not None
+def hardiness_zone_label(value: str) -> str | None:
+    """The USDA half-zone *value* names, ``1a`` to ``13b``, or ``None`` (``Site.climate_zone`` is free text).
+
+    Case and surrounding blanks do not count: ``" 8A "`` is ``8a``.
+    """
+    label = value.strip().lower()
+    return label if _KNOWN_ZONE_PATTERN.fullmatch(label) else None
 
 
 class Site(BaseModel):
@@ -889,7 +893,7 @@ class Site(BaseModel):
         """
         if self.hardiness_zone:
             return self.hardiness_zone
-        return self.climate_zone if is_hardiness_zone_label(self.climate_zone) else None
+        return hardiness_zone_label(self.climate_zone)
 
     @property
     def effective_sun_class_thresholds(self) -> SunClassThresholds:

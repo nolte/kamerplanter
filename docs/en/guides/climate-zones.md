@@ -40,7 +40,7 @@ For locations in Germany, Austria, and Switzerland, Kamerplanter does not use a 
 
 ## The Hardiness Traffic Light
 
-The hardiness traffic light (see [Overwintering](../user-guide/overwintering.md)) compares a species' hardiness rating with the hardiness zone of its site. It prefers the structured, automatically derived zone; if no zone has been computed yet for a site, it falls back to the older content of the **Climate Zone** field. <!-- REQ-022, REQ-039 -->
+The hardiness traffic light (see [Overwintering](../user-guide/overwintering.md)) compares a species' hardiness rating with the hardiness zone of its site. It prefers the structured, automatically derived zone; if no zone has been computed yet for a site, it falls back to the older content of the **Climate Zone** field, including an entry such as “7” or “USDA 7b”. <!-- REQ-022, REQ-039 -->
 
 Kamerplanter checks the following rules in order — the first one that matches decides the traffic light:
 
@@ -110,7 +110,7 @@ An already manually set zone is left untouched unless you force the re-derivatio
     Save the GPS coordinates and click **Detect climate zone from GPS** on the site's detail page. A zone you chose by hand is kept: clear the **Climate Zone** field first, save, then click the button.
 
 ??? question "What does “Also stored, but without effect” below the field mean?"
-    Besides the zone that applies, another value is stored on the site: a text, or a zone you chose in the form earlier, when the choice did not take effect yet. The zone in the field applies. If another one should apply, choose it there and save. A text disappears once you clear the field and save.
+    Besides the zone that applies, another value is stored on the site: a text, or a zone you chose in the form earlier, when the choice did not take effect yet. The zone in the field applies. If another one should apply, choose it there and save. To get rid of the other value, clear the field, save, and then choose or detect the zone again.
 
 ---
 

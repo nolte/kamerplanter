@@ -6,6 +6,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 import Tooltip from '@mui/material/Tooltip';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import { resolveSiteHardinessZone } from '@/api/endpoints/sites';
+import type { SiteHardinessResponse } from '@/api/types';
 import { isApiError } from '@/api/errors';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
@@ -16,8 +17,11 @@ interface Props {
   siteKey: string;
   /** Whether the *saved* site carries GPS coordinates (the resolver reads those). */
   gpsPresent: boolean;
-  /** Called after a successful resolution so the parent can reload the site. */
-  onResolved: () => void;
+  /**
+   * Called with the answer of a successful resolution so the parent can refresh the zone. `manual` as its source
+   * means the chosen zone was kept.
+   */
+  onResolved: (result: SiteHardinessResponse) => void;
 }
 
 /**
@@ -54,7 +58,7 @@ export default function HardinessZoneDetectButton({ siteKey, gpsPresent, onResol
       } else {
         notification.info(t('pages.sites.hardinessNotAvailable'));
       }
-      onResolved();
+      onResolved(res);
     } catch (err) {
       // The resolver returns 422 when no usable climate normals could be
       // obtained for the coordinates (e.g. weather integration disabled).

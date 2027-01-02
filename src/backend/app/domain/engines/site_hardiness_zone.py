@@ -8,9 +8,10 @@ for the writers: creating and editing a site, and the derivation from climate no
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Any
 
-from app.domain.models.site import Site, is_hardiness_zone_label
+from app.domain.models.site import Site, hardiness_zone_label
 
 #: The fields that describe how a *derived* zone came about, as a manual zone and no zone leave them.
 _NOT_DERIVED: dict[str, Any] = {"hardiness_zone_resolved_at": None, "mean_annual_minimum_c": None}
@@ -18,7 +19,7 @@ _NOT_DERIVED: dict[str, Any] = {"hardiness_zone_resolved_at": None, "mean_annual
 
 def climate_zone_beside(zone: str, text: str) -> str:
     """What ``climate_zone`` holds once *zone* applies: the zone, unless *text* is free text, which is kept."""
-    return text if text and not is_hardiness_zone_label(text) else zone
+    return text if text and hardiness_zone_label(text) is None else zone
 
 
 def climate_zone_after_derivation(site: Site, zone: str, *, force: bool) -> str:
@@ -27,7 +28,8 @@ def climate_zone_after_derivation(site: Site, zone: str, *, force: bool) -> str:
     A label beside another ``hardiness_zone`` was chosen in the form before #3517 and had no effect. The periodic run
     must not remove it unseen, so only a forced derivation, which somebody asked for, replaces it.
     """
-    differs = bool(site.hardiness_zone and site.climate_zone and site.climate_zone != site.hardiness_zone)
+    text = hardiness_zone_label(site.climate_zone) or site.climate_zone
+    differs = bool(site.hardiness_zone and text and text != site.hardiness_zone)
     return site.climate_zone if differs and not force else climate_zone_beside(zone, site.climate_zone)
 
 
@@ -48,32 +50,41 @@ def created_zone_updates(site: Site) -> dict[str, Any]:
     return manual_zone_updates(site.effective_hardiness_zone, site.climate_zone)
 
 
-def edited_zone_updates(site: Site, existing: Site, sent: Collection[str] | None) -> dict[str, Any]:
-    """The zone fields an edit writes; ``None`` in the result clears a field.
+@dataclass(frozen=True)
+class ZoneEdit:
+    """What an edit does to the zone fields of a site."""
+
+    #: The value of every zone field after the edit; ``None`` clears a field.
+    updates: dict[str, Any]
+    #: The fields the edit does not change. They are left out of the write, so that a zone derived since the site was
+    #: read is not reverted.
+    untouched: tuple[str, ...] = ()
+
+
+def edited_zone(site: Site, existing: Site, sent: Collection[str] | None) -> ZoneEdit:
+    """What an edit does to the zone.
 
     *site* holds the values of the edit body, *sent* names the fields the body carried (``None``: every field but an
-    unset ``hardiness_zone``). A field counts as chosen when it is sent and, for ``climate_zone``, differs from the
-    stored one: an older client sends ``climate_zone`` back with every save, and a derived zone must survive that.
+    unset ``hardiness_zone``). Only a value that differs from the stored one is a choice: clients send the fields back
+    with every save, and a derived zone must survive that. A zone that only ``climate_zone`` holds (a site stored
+    before #3517) is taken over as the manual zone it is.
     """
     text = site.climate_zone if sent is None or "climate_zone" in sent else existing.climate_zone
-    text_changed = text != existing.climate_zone
-    chosen = site.hardiness_zone
-    if text_changed and is_hardiness_zone_label(text) and chosen in (None, existing.hardiness_zone):
-        chosen = text
+    label, stored_label = hardiness_zone_label(text), hardiness_zone_label(existing.climate_zone)
+    text_changed = (label or text) != (stored_label or existing.climate_zone)
+    chosen = site.hardiness_zone if site.hardiness_zone != existing.hardiness_zone else None
+    if chosen is None and (text_changed or existing.hardiness_zone is None):
+        chosen = label
     if chosen is not None:
-        return manual_zone_updates(chosen, text)
-    # ``climate_zone`` may be empty beside a stored zone (emptied before #3517); both sent empty clear it as well.
-    both_empty = not text and sent is not None and {"climate_zone", "hardiness_zone"} <= set(sent)
-    if not text and (text_changed or both_empty):
-        return {
-            "hardiness_zone": None,
-            "climate_zone": "",
-            "hardiness_zone_source": "manual",
-            **_NOT_DERIVED,
-        }
-    return {
-        "hardiness_zone": existing.hardiness_zone,
-        "climate_zone": text,
-        "hardiness_zone_source": existing.hardiness_zone_source,
-        **{field: getattr(existing, field) for field in _NOT_DERIVED},
-    }
+        return ZoneEdit(manual_zone_updates(chosen, text))
+    if not text and site.hardiness_zone is None:
+        # ``climate_zone`` may be empty beside a stored zone (emptied before #3517); both sent empty clear it as well.
+        both_empty = sent is not None and {"climate_zone", "hardiness_zone"} <= set(sent)
+        if text_changed or (both_empty and existing.hardiness_zone is not None):
+            no_zone = {"hardiness_zone": None, "climate_zone": "", "hardiness_zone_source": "manual"}
+            return ZoneEdit(no_zone | _NOT_DERIVED)
+    kept = {name: getattr(existing, name) for name in ("hardiness_zone", "hardiness_zone_source", *_NOT_DERIVED)}
+    if text_changed and text:
+        return ZoneEdit(kept | {"climate_zone": text}, untouched=tuple(kept))
+    kept["climate_zone"] = existing.climate_zone
+    return ZoneEdit(kept, untouched=tuple(kept))

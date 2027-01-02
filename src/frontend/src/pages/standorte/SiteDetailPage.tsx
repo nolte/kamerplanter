@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
-import FormHelperText from '@mui/material/FormHelperText';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Button from '@mui/material/Button';
@@ -55,7 +54,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchSite, clearCurrent } from '@/store/slices/sitesSlice';
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import * as api from '@/api/endpoints/sites';
-import type { Sensor, SiteWaterConfig } from '@/api/types';
+import type { Sensor, SiteHardinessResponse, SiteWaterConfig } from '@/api/types';
 import {
   buildSiteResolver,
   gpsToFields,
@@ -154,8 +153,11 @@ export default function SiteDetailPage() {
     }
   }, [key, beginSensorLoad]);
 
+  // Which unsaved edits the reload after a zone detection keeps; `null` is an ordinary load.
+  const keepEditsRef = useRef<'all' | 'all but the zone' | null>(null);
   const siteRequestRef = useRef<{ abort: () => void } | null>(null);
   useEffect(() => {
+    keepEditsRef.current = null;
     if (!key) return () => { dispatch(clearCurrent()); };
     // Aborting the superseded fetch keeps its late answer out of `currentSite` (#3014);
     // the slice ignores the abort's own `rejected` action.
@@ -179,7 +181,9 @@ export default function SiteDetailPage() {
 
   useEffect(() => {
     if (current) {
-      reset({
+      const keepEdits = keepEditsRef.current;
+      keepEditsRef.current = null;
+      const values: SiteFormData = {
         name: current.name,
         type: current.type,
         ...gpsToFields(current.gps_coordinates),
@@ -189,7 +193,14 @@ export default function SiteDetailPage() {
         ...thresholdsToFields(current),
         soil_water_capacity_default_mm_per_dm: current.soil_water_capacity_default_mm_per_dm ?? null,
         ...frostDatesToFields(current),
-      });
+      };
+      if (keepEdits) {
+        reset(values, { keepDirtyValues: true });
+        if (keepEdits === 'all but the zone') setValue('climate_zone', values.climate_zone, { shouldDirty: true });
+        // The water configuration lives outside the form, and the detection does not change it.
+        return;
+      }
+      reset(values);
       const wc = current.water_config;
       setWaterConfig({
         has_ro_system: wc?.has_ro_system ?? false,
@@ -197,7 +208,19 @@ export default function SiteDetailPage() {
         ro_water_profile: wc?.ro_water_profile ?? { ...RO_WATER_DEFAULTS },
       });
     }
-  }, [current, reset]);
+  }, [current, reset, setValue]);
+
+  const refreshZone = useCallback(
+    (result: SiteHardinessResponse) => {
+      if (!key) return;
+      const kept = result.hardiness_zone_source === 'manual';
+      // A kept zone changes nothing, unless the server just took it over from the older field.
+      if (kept && result.hardiness_zone === current?.hardiness_zone) return;
+      keepEditsRef.current = kept ? 'all' : 'all but the zone';
+      dispatch(fetchSite(key));
+    },
+    [key, current, dispatch],
+  );
 
   // Dynamic breadcrumbs
   useEffect(() => {
@@ -369,12 +392,22 @@ export default function SiteDetailPage() {
             )}
             <FormRow>
               <Box>
-                <FormClimateZoneField name="climate_zone" control={control} label={t('pages.sites.climateZone')} helperText={t('pages.sites.climateZoneHelper')} />
-                {zoneWithoutEffect && (
-                  <FormHelperText sx={{ mt: 0, mb: 1 }} data-testid="climate-zone-without-effect">
-                    {t('pages.sites.climateZoneWithoutEffect', { value: zoneWithoutEffect })}
-                  </FormHelperText>
-                )}
+                <FormClimateZoneField
+                  name="climate_zone"
+                  control={control}
+                  label={t('pages.sites.climateZone')}
+                  // One helper text, so that the select is described by the second line as well.
+                  helperText={
+                    <>
+                      {t('pages.sites.climateZoneHelper')}{' '}
+                      {zoneWithoutEffect && (
+                        <Box component="span" sx={{ display: 'block' }} data-testid="climate-zone-without-effect">
+                          {t('pages.sites.climateZoneWithoutEffect', { value: zoneWithoutEffect })}
+                        </Box>
+                      )}
+                    </>
+                  }
+                />
                 {/* Grouped directly under the field it fills in — placing it
                     below the whole FormRow would visually associate it with
                     the unrelated area field instead (UI-NFR-008 field grouping). */}
@@ -382,7 +415,7 @@ export default function SiteDetailPage() {
                   <HardinessZoneDetectButton
                     siteKey={key}
                     gpsPresent={current?.gps_coordinates != null}
-                    onResolved={() => dispatch(fetchSite(key))}
+                    onResolved={refreshZone}
                   />
                 )}
               </Box>

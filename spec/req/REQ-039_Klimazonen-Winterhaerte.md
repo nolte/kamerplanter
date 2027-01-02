@@ -121,24 +121,28 @@ Additive, non-breaking Felder. Das bestehende `Site.climate_zone: str` bleibt al
 
 #### Synchronisierung von `climate_zone` und `hardiness_zone` (#3517)
 
-**Geltende Zone:** `hardiness_zone`; fehlt sie, der Inhalt von `climate_zone`, sofern er ein Zonen-Label `1a`–`13b` ist. Anderer Inhalt von `climate_zone` ist Freitext und wird nie zu einer Zone.
+**Geltende Zone:** `hardiness_zone`; fehlt sie, der Inhalt von `climate_zone`, sofern er ein Zonen-Label `1a`–`13b` ist (Groß-/Kleinschreibung und Leerzeichen am Rand zählen nicht, gespeichert wird `8a`). Anderer Inhalt von `climate_zone` ist Freitext und wird nie zu `hardiness_zone`.
+
+**Ausnahme Winterhärte-Ampel:** Ohne `hardiness_zone` liest die Ampel `climate_zone` unmittelbar und erkennt darin auch eine Zonenzahl in freier Schreibweise (`7`, `USDA 7b`). Frosttermine, Kante und Anzeige verwenden solchen Text nicht.
 
 | Schreibvorgang | Wirkung |
 |---|---|
 | Anlegen mit `hardiness_zone` oder mit einem Label in `climate_zone` (Formular, API, MCP `create_site`) | beide Felder tragen die Zone, Quelle `manual` |
-| Ändern: `hardiness_zone` gesetzt | diese Zone, Quelle `manual`. Trägt sie nur den gespeicherten Wert und ist `climate_zone` auf ein anderes Label geändert, gilt `climate_zone` |
+| Ändern: `hardiness_zone` gesetzt und anders als gespeichert | diese Zone, Quelle `manual` |
+| Ändern: `hardiness_zone` wie gespeichert | zählt als nicht geändert; eine Änderung in `climate_zone` auf ein anderes Label oder auf Freitext wirkt wie unten, ein leeres `climate_zone` wird nicht beachtet |
 | Ändern: `climate_zone` auf ein anderes Label geändert | diese Zone, Quelle `manual` (Clients, die nur `climate_zone` kennen) |
 | Ändern: `climate_zone` geleert, oder `climate_zone: ""` zusammen mit `hardiness_zone: null` | keine Zone; eine neue Ableitung ist wieder möglich |
 | Ändern: `climate_zone` auf Freitext geändert | der Text wird gespeichert, `hardiness_zone` bleibt |
-| Ändern: keines der Felder gesendet, oder `climate_zone` wie gespeichert | Zone, Quelle und Ableitungsdaten bleiben |
+| Ändern: keines der Felder gesendet, oder wie gespeichert | Zone, Quelle und Ableitungsdaten bleiben und werden nicht geschrieben. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen, und leere Frosttermine erhalten ihren Richtwert |
 | Ableitung (`resolve-hardiness-zone`, Task) ohne `force` bei geltender manueller Zone | keine Ableitung. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen |
 | Ableitung sonst | beide Felder tragen die abgeleitete Zone |
 
 - Freitext in `climate_zone` überlebt das Setzen und das Ableiten einer `hardiness_zone`. Ihn ersetzt nur ein Wert, der für `climate_zone` selbst gesendet wird.
 - `hardiness_zone_resolved_at` und `mean_annual_minimum_c` gehören zu einer abgeleiteten Zone und werden mit einer manuellen Zone oder beim Leeren entfernt.
-- Die `located_in_zone`-Kante folgt jeder Änderung der Zone. Ohne Zone oder ohne Katalogeintrag gibt es keine Kante.
+- Die API nimmt als `hardiness_zone` nur `1a`–`13b` an (sonst 422); früher gespeicherte andere Werte bleiben lesbar.
+- Die `located_in_zone`-Kante folgt jeder Änderung der Zone. Sie wird auch gesetzt, wenn der Body die gespeicherte Zone wiederholt, damit ein erneuter Aufruf nach einem Fehler sie nachholt. Ohne Zone oder ohne Katalogeintrag gibt es keine Kante.
 - Frosttermine folgen der Zone nach REQ-015-A §4.
-- **Abweichende Altdaten** (vor #3517 im Formular gewählt, ohne Wirkung): Es gilt weiterhin `hardiness_zone`, und Formular und Liste zeigen sie. Der Inhalt von `climate_zone` bleibt gespeichert, bis jemand die Zone ändert oder mit `force` neu ableitet (der periodische Task entfernt ihn nicht); das Formular nennt ihn neben dem Feld. Eine Migration gibt es nicht, weil nicht entscheidbar ist, welcher Wert gemeint war.
+- **Abweichende Altdaten** (vor #3517 im Formular gewählt, ohne Wirkung): Es gilt weiterhin `hardiness_zone`, und Formular und Liste zeigen sie. Der Inhalt von `climate_zone` bleibt gespeichert, bis jemand die Zone ändert oder mit `force` neu ableitet (der periodische Task entfernt ihn nicht); das Formular nennt ihn im Hilfetext des Felds. Eine Migration gibt es nicht, weil nicht entscheidbar ist, welcher Wert gemeint war.
 
 ### Neue Edge Collection: `located_in_zone`
 

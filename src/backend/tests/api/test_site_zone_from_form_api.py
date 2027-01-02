@@ -123,7 +123,11 @@ def test_an_entered_frost_date_stays_when_the_zone_changes(client: TestClient, r
     assert (body["last_frost_date_avg"], body["last_frost_date_source"]) == ("2026-04-01", "manual")
 
 
-@pytest.mark.parametrize("sent", [{}, {"climate_zone": "7b"}], ids=["left out", "sent back"])
+@pytest.mark.parametrize(
+    "sent",
+    [{}, {"climate_zone": "7b"}, {"climate_zone": "7B "}, {"climate_zone": "7b", "hardiness_zone": "7b"}],
+    ids=["left out", "sent back", "sent back in another spelling", "whole object sent back"],
+)
 def test_a_save_that_does_not_touch_the_zone_keeps_the_derived_one(
     client: TestClient, repo: _Repo, sent: dict[str, str]
 ) -> None:
@@ -162,6 +166,7 @@ def test_fields_that_already_differ_stay_until_somebody_changes_the_zone(
     repo.store(**_DERIVED | {"climate_zone": stored})
 
     assert _zone_of(_put(client, climate_zone=stored)) == (stored, "7b", "derived_gps")
+    assert _zone_of(_put(client, climate_zone=stored, hardiness_zone="7b")) == (stored, "7b", "derived_gps")
     assert _zone_of(_put(client)) == (stored, "7b", "derived_gps")
 
 
@@ -171,7 +176,7 @@ def test_the_form_can_choose_the_zone_that_was_chosen_before_without_effect(clie
     assert _zone_of(_put(client, hardiness_zone="8a")) == ("8a", "8a", "manual")
 
 
-@pytest.mark.parametrize("text", ["gemäßigt", "8", "7A", "14a", "0b"])
+@pytest.mark.parametrize("text", ["gemäßigt", "8", "USDA 7b", "14a", "0b"])
 def test_free_text_never_becomes_a_zone_and_survives_one(client: TestClient, repo: _Repo, text: str) -> None:
     repo.store(**_DERIVED)
 
@@ -179,9 +184,10 @@ def test_free_text_never_becomes_a_zone_and_survives_one(client: TestClient, rep
     assert _zone_of(_put(client, hardiness_zone="8a")) == (text, "8a", "manual")
 
 
+@pytest.mark.parametrize("label", ["8a", "8A", " 8a "])
 @pytest.mark.parametrize("field", ["climate_zone", "hardiness_zone"])
-def test_a_new_site_takes_the_chosen_zone(client: TestClient, field: str) -> None:
-    response = client.post(_SITES, json={"name": "Neu", "type": "outdoor", field: "8a"})
+def test_a_new_site_takes_the_chosen_zone(client: TestClient, field: str, label: str) -> None:
+    response = client.post(_SITES, json={"name": "Neu", "type": "outdoor", field: label})
 
     assert response.status_code == 201, response.text
     body = response.json()
@@ -210,3 +216,54 @@ def test_choosing_a_first_zone_fills_an_unset_frost_date(client: TestClient) -> 
     body = _put(client, climate_zone="8a")
 
     assert (body["last_frost_date_avg"], body["last_frost_date_source"]) == (f"{_YEAR}-04-25", "zone")
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [{}, {"climate_zone": "8a"}, {"hardiness_zone": "8a"}],
+    ids=["left out", "sent back", "chosen again"],
+)
+@pytest.mark.parametrize("stored", ["8a", "8A"])
+def test_a_zone_only_the_form_field_holds_is_taken_over_with_its_dates(
+    client: TestClient, repo: _Repo, stored: str, sent: dict[str, str]
+) -> None:
+    """Every site created in the form before the fix looks like this."""
+    repo.store(climate_zone=stored, hardiness_zone=None)
+
+    body = _put(client, **sent)
+
+    assert _zone_of(body) == ("8a", "8a", "manual")
+    assert (body["last_frost_date_avg"], body["last_frost_date_source"]) == (f"{_YEAR}-04-25", "zone")
+
+
+@pytest.mark.parametrize("source", ["manual", None], ids=["entered", "unknown origin"])
+def test_taking_a_zone_over_leaves_other_dates_alone(client: TestClient, repo: _Repo, source: str | None) -> None:
+    repo.store(climate_zone="8a", last_frost_date_avg=date(2020, 4, 1), last_frost_date_source=source)
+
+    body = _put(client, hardiness_zone="8a")
+
+    assert (body["last_frost_date_avg"], body["last_frost_date_source"]) == ("2020-04-01", source)
+
+
+def test_a_derived_zone_becomes_manual_by_clearing_and_choosing_it(client: TestClient, repo: _Repo) -> None:
+    repo.store(**_DERIVED)
+
+    _put(client, climate_zone="", hardiness_zone=None)
+
+    assert _zone_of(_put(client, hardiness_zone="7b")) == ("7b", "7b", "manual")
+
+
+@pytest.mark.parametrize("zone", ["14a", "0b", "99a", "7", "gemäßigt", ""])
+@pytest.mark.parametrize("method", ["post", "put"])
+def test_a_hardiness_zone_that_does_not_exist_is_refused(client: TestClient, method: str, zone: str) -> None:
+    url = _SITES if method == "post" else f"{_SITES}/site_own"
+
+    response = client.request(method, url, json={"name": "Garten", "type": "outdoor", "hardiness_zone": zone})
+
+    assert response.status_code == 422, response.text
+
+
+def test_a_stored_zone_outside_the_scale_stays_readable(client: TestClient, repo: _Repo) -> None:
+    repo._sites["site_own"] = Site.model_validate(repo._sites["site_own"].model_dump() | {"hardiness_zone": "99a"})
+
+    assert client.get(f"{_SITES}/site_own").json()["hardiness_zone"] == "99a"

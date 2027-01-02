@@ -145,10 +145,11 @@ def update_site(
 ):
     """Update a site, preserving its derived hardiness zone unless another one is chosen.
 
-    Hardiness zone (REQ-039 §2): `hardiness_zone`, or a changed zone label (`1a` to `13b`) in `climate_zone`, becomes
-    the site's zone with the source `manual`. An empty `climate_zone` where one was stored clears the zone, as does an
-    empty `climate_zone` sent with `hardiness_zone: null`. A body without the two fields, or with the stored
-    `climate_zone`, keeps zone and source. Other text in `climate_zone` is stored as text and never becomes a zone.
+    Hardiness zone (REQ-039 §2): a zone (`1a` to `13b`) in `hardiness_zone` or `climate_zone` that differs from the
+    stored one becomes the site's zone with the source `manual`. An empty `climate_zone` where one was stored clears
+    the zone, as does an empty `climate_zone` sent with `hardiness_zone: null`. A body without the two fields, or with
+    their stored values, keeps zone and source; a zone only `climate_zone` held so far is taken over as manual. Other
+    text in `climate_zone` is stored as text and never becomes the site's zone.
 
     `soil_water_capacity_default_mm_per_dm` (REQ-037 v1.6, F-29) is lead only: setting, changing or clearing it
     (`null`) without the lead role is 403; the stored value sent back unchanged is not refused, and a body without

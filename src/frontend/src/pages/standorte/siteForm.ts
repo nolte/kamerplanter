@@ -349,7 +349,9 @@ export function shownClimateZone(site: Pick<Site, 'climate_zone' | 'hardiness_zo
 export function climateZoneWithoutEffect(
   site: Pick<Site, 'climate_zone' | 'hardiness_zone'> | null | undefined,
 ): string | null {
-  if (!site?.hardiness_zone || !site.climate_zone || site.climate_zone === site.hardiness_zone) return null;
+  if (!site?.hardiness_zone || !site.climate_zone) return null;
+  // The server reads `7A` as `7a`; that is no other value.
+  if (site.climate_zone.trim().toLowerCase() === site.hardiness_zone) return null;
   return site.climate_zone;
 }
 

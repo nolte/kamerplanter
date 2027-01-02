@@ -139,3 +139,64 @@ def test_a_zone_the_catalogue_does_not_hold_leaves_no_edge(db: StandardDatabase,
 
     assert db.collection(col.SITES).get("derived")["hardiness_zone"] == "3a"
     assert _edges(db, "sites/derived") == []
+
+
+class _FailingOnce(ArangoHardinessZoneRepository):
+    failed = False
+
+    def _fail_once(self) -> None:
+        if not self.failed:
+            self.failed = True
+            raise ConnectionError("edge write failed")
+
+    def assign_site_to_zone(self, site_key: str, zone: str, *, source: str, resolved_at: datetime) -> None:
+        self._fail_once()
+        super().assign_site_to_zone(site_key, zone, source=source, resolved_at=resolved_at)
+
+    def unassign_site(self, site_key: str) -> None:
+        self._fail_once()
+        super().unassign_site(site_key)
+
+
+@pytest.mark.parametrize(
+    ("fields", "edges"),
+    [
+        ({"climate_zone": "8a"}, [("8a", "manual")]),
+        ({"hardiness_zone": "8a"}, [("8a", "manual")]),
+        ({"climate_zone": "", "hardiness_zone": None}, []),
+    ],
+    ids=["older client", "form", "cleared"],
+)
+def test_a_retry_repairs_the_edge(db: StandardDatabase, fields: dict[str, Any], edges: list[tuple[str, str]]) -> None:
+    zones = _FailingOnce(db)
+    service = SiteService(ArangoSiteRepository(db), zone_catalog=zones.get_by_zone, zone_assignments=zones)
+    with pytest.raises(ConnectionError):
+        _edit(service, **fields)
+    assert _edges(db, "sites/derived") == [("7b", "derived_gps")]
+
+    _edit(service, **fields)
+
+    assert _edges(db, "sites/derived") == edges
+
+
+class _DerivedMeanwhile(ArangoSiteRepository):
+    """A derivation that lands between the read and the write of an edit."""
+
+    def update_site(self, key: str, site: Site, **options: Any) -> Site:
+        self.collection.update(
+            {"_key": key, "climate_zone": "8a", "hardiness_zone": "8a", "mean_annual_minimum_c": -11.0}
+            | {"hardiness_zone_source": "derived_gps", "hardiness_zone_resolved_at": "2027-01-01T05:00:00+00:00"}
+        )
+        return super().update_site(key, site, **options)
+
+
+@pytest.mark.parametrize("fields", [{}, {"climate_zone": "7b"}], ids=["left out", "sent back"])
+def test_an_untouched_save_does_not_revert_a_parallel_derivation(db: StandardDatabase, fields: dict[str, Any]) -> None:
+    zones = ArangoHardinessZoneRepository(db)
+    service = SiteService(_DerivedMeanwhile(db), zone_catalog=zones.get_by_zone, zone_assignments=zones)
+
+    _edit(service, **fields)
+
+    stored = db.collection(col.SITES).get("derived")
+    assert (stored["climate_zone"], stored["hardiness_zone"], stored["mean_annual_minimum_c"]) == ("8a", "8a", -11.0)
+    assert stored["hardiness_zone_resolved_at"].startswith("2027-01-01")

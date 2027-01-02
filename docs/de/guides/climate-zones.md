@@ -40,7 +40,7 @@ Für Standorte in Deutschland, Österreich und der Schweiz nutzt Kamerplanter ke
 
 ## Die Winterhärte-Ampel
 
-Die Winterhärte-Ampel (siehe [Überwinterung](../user-guide/overwintering.md)) vergleicht die Winterhärte-Einstufung einer Pflanzenart mit der Winterhärtezone ihres Standorts. Sie bevorzugt dabei die strukturierte, automatisch ermittelte Zone; ist für einen Standort noch keine Zone berechnet, weicht sie auf den älteren Inhalt des Felds **Klimazone** aus. <!-- REQ-022, REQ-039 -->
+Die Winterhärte-Ampel (siehe [Überwinterung](../user-guide/overwintering.md)) vergleicht die Winterhärte-Einstufung einer Pflanzenart mit der Winterhärtezone ihres Standorts. Sie bevorzugt dabei die strukturierte, automatisch ermittelte Zone; ist für einen Standort noch keine Zone berechnet, weicht sie auf den älteren Inhalt des Felds **Klimazone** aus, auch auf eine Angabe wie „7“ oder „USDA 7b“. <!-- REQ-022, REQ-039 -->
 
 Kamerplanter prüft dabei die folgenden Regeln der Reihe nach — die erste zutreffende bestimmt die Ampel:
 
@@ -110,7 +110,7 @@ Eine bereits manuell gesetzte Zone bleibt dabei unangetastet, außer du erzwings
     Speichere die GPS-Koordinaten und klicke auf der Detailseite des Standorts auf **Klimazone aus GPS ermitteln**. Hast du die Zone von Hand gewählt, bleibt sie dabei erhalten: Leere zuerst das Feld **Klimazone**, speichere und klicke dann auf den Button.
 
 ??? question "Was bedeutet „Außerdem gespeichert, aber ohne Wirkung“ unter dem Feld?"
-    Neben der geltenden Zone ist am Standort noch ein anderer Wert gespeichert: ein Text oder eine Zone, die du früher im Formular gewählt hast, als die Wahl noch nicht wirkte. Es gilt die Zone im Feld. Soll eine andere gelten, wähle sie dort und speichere. Ein Text verschwindet, sobald du das Feld leerst und speicherst.
+    Neben der geltenden Zone ist am Standort noch ein anderer Wert gespeichert: ein Text oder eine Zone, die du früher im Formular gewählt hast, als die Wahl noch nicht wirkte. Es gilt die Zone im Feld. Soll eine andere gelten, wähle sie dort und speichere. Um den anderen Wert loszuwerden, leere das Feld, speichere und wähle oder ermittle die Zone danach neu.
 
 ---
 
