@@ -9,8 +9,10 @@ from pydantic import ValidationError
 
 from app.common.enums import ProfileReportReason
 from app.common.log_privacy import loggable_error
+from app.common.types import PlantIdentityKey, TenantKey
+from app.domain.engines.public_projection_engine import PublicProjectionEngine
 from app.domain.interfaces.email_service import IEmailService
-from app.domain.models.public_projection import PublicEventList, PublicPage
+from app.domain.models.public_projection import ProfileExtras, PublicEventList, PublicPage, ShownProfile
 from app.domain.services.plant_identity_service import PlantIdentityService
 from app.domain.services.plant_profile_event_service import PlantProfileEventService
 
@@ -53,6 +55,38 @@ class PublicProfileService:
         except Exception as exc:  # noqa: BLE001 - see above
             self._unreadable(exc)
             return None
+
+    def profile(self, slug: str, token: str | None) -> ShownProfile | None:
+        """The whole public answer, or ``None`` as :meth:`page` answers it. A failing extra costs only the extras."""
+        try:
+            found = self._identities.open_profile(slug, token)
+        except Exception as exc:  # noqa: BLE001 - see ``page``
+            self._unreadable(exc)
+            return None
+        if found is None:
+            return None
+        extras = ProfileExtras()
+        if not found.page.has_moved:
+            try:
+                extras = self._profile_events.extras(found)
+            except Exception as exc:  # noqa: BLE001 - the profile itself can be shown
+                self._unreadable(exc)
+        identity = found.source.identity
+        projection: PublicProjectionEngine = self._identities.projection
+        is_counted = not found.page.has_moved and projection.has_extras(identity)
+        counted = (identity.key, identity.tenant_key) if is_counted and identity.key is not None else None
+        return ShownProfile(page=found.page, extras=extras, counted=counted)
+
+    def count_view(self, identity_key: PlantIdentityKey, tenant_key: TenantKey) -> bool:
+        """One more look at the profile (PS-UX-016). Called after the answer, which never waits or fails for it.
+
+        ``False`` when it could not be counted. That is not logged: the line would say when somebody looked.
+        """
+        try:
+            self._identities.count_view(identity_key, tenant_key=tenant_key)
+        except Exception:  # noqa: BLE001 - see above
+            return False
+        return True
 
     def events(
         self, slug: str, token: str | None, *, limit: int, cursor: str | None, language: str | None

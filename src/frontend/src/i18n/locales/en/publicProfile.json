@@ -65,6 +65,29 @@
         "tooMany": "No more reports are possible today. Try again tomorrow.",
         "unavailable": "Reports are not accepted here at the moment.",
         "failed": "Your report could not be sent. Try again."
+      },
+      "extras": {
+        "yearReview": {
+          "title": "Year in review",
+          "leaves_one": "{{count}} new leaf",
+          "leaves_other": "{{count}} new leaves",
+          "photos_one": "{{count}} photo",
+          "photos_other": "{{count}} photos",
+          "sentence": {
+            "watered_leaves_photos": "In {{year}}, {{name}} was watered {{waterings}}×, grew {{leaves}} and collected {{photos}}.",
+            "watered_leaves": "In {{year}}, {{name}} was watered {{waterings}}× and grew {{leaves}}.",
+            "watered_photos": "In {{year}}, {{name}} was watered {{waterings}}× and collected {{photos}}.",
+            "leaves_photos": "In {{year}}, {{name}} grew {{leaves}} and collected {{photos}}.",
+            "watered": "In {{year}}, {{name}} was watered {{waterings}}×.",
+            "leaves": "In {{year}}, {{name}} grew {{leaves}}.",
+            "photos": "In {{year}}, {{name}} collected {{photos}}."
+          }
+        },
+        "comparison": {
+          "title": "Before and after",
+          "before": "Before",
+          "after": "After"
+        }
       }
     }
   },

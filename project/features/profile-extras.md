@@ -1,11 +1,11 @@
 ---
 id: F-45
 title: Profil-Extras — Foto zum Profil, Aufrufe, Jahresrückblick, Vorher/Nachher
-status: ready
+status: done
 roadmap_item: R-24
 sprint: 15
 created: 2026-12-26
-ended: null
+ended: 2027-01-02
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-26
@@ -56,7 +56,7 @@ auf dem öffentlichen Profil nur, wenn der Gärtner sie einschaltet.
 ## Acceptance criteria
 
 - [ ] **acceptance-1** „Foto zum Profil“ auf der Pflanzenseite bringt ein eben aufgenommenes Foto mit höchstens zwei weiteren Taps (Vorschau bestätigen, „Zeigen“) auf ein geteiltes Profil; die Bildbeschreibung ist vorbelegt, und es erscheint kein Pflichtdialog (PS-UX-031, PS-SOC-004a).
-- [ ] **acceptance-2** Wer ein Profil verwaltet, sieht „Dein Profil wurde {n}-mal angesehen“. Gezählt wird je Tag ohne Absender und ohne Cookie, einzelne Zugriffe werden nicht gespeichert, und die Zahl erscheint nie öffentlich; wie lange die Tageszahlen aufbewahrt werden, ist offen (siehe „Open questions“) (PS-UX-016).
+- [ ] **acceptance-2** Wer ein Profil verwaltet, sieht „Dein Profil wurde {n}-mal angesehen“. Gezählt wird je Tag ohne Absender und ohne Cookie, einzelne Zugriffe werden nicht gespeichert, und die Zahl erscheint nie öffentlich; die Tageszahlen bleiben höchstens 30 Tage, danach nur ihre Summe (PS-UX-016, NFR-011 R-66).
 - [ ] **acceptance-3** Der Jahresrückblick („{Name} wurde {Jahr} {n}× gegossen, hat {m} neue Blätter bekommen und {k} Fotos gesammelt“) zählt nur Angaben, die öffentlich zulässig sind; auf dem öffentlichen Profil erscheint er nur, wenn der Gärtner ihn einschaltet (PS-UX-017).
 - [ ] **acceptance-4** Der Vergleich „Vorher/Nachher“ steht im Tab „Verlauf“ und stellt das älteste und das neueste Foto nebeneinander, das auf dem Profil wirksam sichtbar ist; auf dem öffentlichen Profil erscheint er nur, wenn der Gärtner ihn einschaltet, und er zeigt nie ein Foto, das dort nicht ohnehin sichtbar wäre (PS-UX-018).
 
@@ -118,7 +118,7 @@ Feature belegt aus der Vorlage vor.
 
 ## Open questions
 
-- Wie lange werden die Tageszahlen der Aufrufe aufbewahrt? PS-UX-016 verlangt eine Lösung im Sinn von NFR-011, die Aufbewahrungstabelle von REQ-055 (R-28 bis R-37) hat dafür keine Zeile. Vorschlag: Tageszahlen nach einer vom Betreiber gewählten Zahl von Tagen zu einer Summe zusammenfassen und mit dem Profil löschen. Eine eigene Collection müsste in Lösch- und Export-Inventar eingestuft werden.
+Keine. Die Frist der Tageszahlen (30 Tage, kürzbar, danach eine Summe) steht in REQ-055 v1.23 PS-UX-016 und NFR-011 R-66. Dort steht auch, dass das öffentliche Profil nur das letzte abgeschlossene Jahr zeigt (PS-UX-017).
 
 ## References
 

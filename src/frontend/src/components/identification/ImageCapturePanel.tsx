@@ -36,6 +36,8 @@ interface ImageCapturePanelProps {
    * shows something else (a whole bed) turns them off. Default on.
    */
   photoTips?: boolean;
+  /** A photo taken before the panel was there: it is prepared like one chosen here. */
+  initialFile?: File;
 }
 
 /**
@@ -60,6 +62,7 @@ export default function ImageCapturePanel({
   level,
   normalizeOptions,
   photoTips = true,
+  initialFile,
 }: ImageCapturePanelProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -70,38 +73,59 @@ export default function ImageCapturePanel({
   const [dragActive, setDragActive] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleFile = useCallback(
-    async (file: File | null | undefined) => {
-      if (!file) return;
+  /** The latest picture to be prepared: one that is replaced meanwhile, or ready after the panel is gone, counts no more. */
+  const latest = useRef(0);
+  const takenBefore = useRef<File | undefined>(undefined);
+  useEffect(
+    () => () => {
+      latest.current += 1;
+      // Mounted again (React.StrictMode), the panel has to prepare the picture it was given once more.
+      takenBefore.current = undefined;
+    },
+    [],
+  );
+  const prepare = useCallback(
+    async (take: () => Promise<File | null>, onPrepared?: () => void) => {
+      latest.current += 1;
+      const run = latest.current;
       setLocalError(null);
       setProcessing(true);
       try {
-        const { file: normalized, previewUrl } = await normalizeImage(file, normalizeOptions);
-        onImageReady(normalized, previewUrl);
+        const taken = await take();
+        if (taken) {
+          const { file, previewUrl } = await normalizeImage(taken, normalizeOptions);
+          if (run !== latest.current) {
+            URL.revokeObjectURL(previewUrl);
+            return;
+          }
+          onPrepared?.();
+          onImageReady(file, previewUrl);
+        }
       } catch {
-        setLocalError(t('pages.plantIdentification.unsupportedFormat'));
+        if (run === latest.current) setLocalError(t('pages.plantIdentification.unsupportedFormat'));
       } finally {
-        setProcessing(false);
+        if (run === latest.current) setProcessing(false);
       }
     },
     [onImageReady, t, normalizeOptions],
   );
+  const handleFile = useCallback(
+    async (file: File | null | undefined) => {
+      if (file) await prepare(() => Promise.resolve(file));
+    },
+    [prepare],
+  );
 
-  const handleWebcamShot = useCallback(async () => {
-    setProcessing(true);
-    try {
-      const shot = await webcam.capture();
-      if (shot) {
-        const { file, previewUrl } = await normalizeImage(shot, normalizeOptions);
-        webcam.stop();
-        onImageReady(file, previewUrl);
-      }
-    } catch {
-      setLocalError(t('pages.plantIdentification.unsupportedFormat'));
-    } finally {
-      setProcessing(false);
-    }
-  }, [webcam, onImageReady, t, normalizeOptions]);
+  useEffect(() => {
+    if (!initialFile || takenBefore.current === initialFile) return;
+    takenBefore.current = initialFile;
+    void handleFile(initialFile);
+  }, [initialFile, handleFile]);
+
+  const handleWebcamShot = useCallback(
+    () => prepare(webcam.capture, webcam.stop),
+    [prepare, webcam],
+  );
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {

@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, it } from 'vitest';
 import i18n from 'i18next';
 import PlantIdentityTab from '@/pages/pflanzen/profile/PlantIdentityTab';
 import { renderWithProviders } from '@/test/helpers';
-import { identity, policy, publicEvent, serveProfile, START, storeAs } from '../pages/plantProfile/profileServer';
+import {
+  identity,
+  OWN_PHOTO,
+  policy,
+  publicEvent,
+  serveProfile,
+  START,
+  storeAs,
+} from '../pages/plantProfile/profileServer';
 import { expectNoA11yViolations } from './expectNoA11yViolations';
 
 /** F-43 — axe over the tab "Profil": empty, each step, the card with everything open, and its dialogs. */
@@ -50,6 +58,12 @@ describe('Accessibility — the profile of a plant', () => {
       const world = serveProfile({
         stored: identity({ visibility: 'unlisted', effective_visibility: 'unlisted' }),
         policy: policy({ flower: 'auto' }),
+        views: 3,
+        reviews: { 2026: { year: 2026, watering_count: 14, new_leaf_count: 2, photo_count: 5 } },
+        pair: {
+          before: { occurred_on: '2025-12-20', alt_text: 'klein', member_photo_url: OWN_PHOTO },
+          after: { occurred_on: '2026-12-24', alt_text: 'groß', member_photo_url: OWN_PHOTO },
+        },
       });
       world.eventPages = [[{ event: publicEvent('a'), event_key: 'k', member_photo_urls: [] }], []];
       const user = userEvent.setup();
@@ -57,6 +71,8 @@ describe('Accessibility — the profile of a plant', () => {
         store: storeAs(role),
       });
       await screen.findByTestId('public-event-a');
+      await screen.findByTestId('photo-before');
+      await screen.findByTestId('year-review-last');
       await user.click(await screen.findByTestId('policy-more'));
       await user.click(
         within(await screen.findByTestId('policy-row-new_leaf')).getByTestId('policy-details'),

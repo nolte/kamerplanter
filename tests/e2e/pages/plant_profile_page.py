@@ -1,4 +1,4 @@
-"""Page object for the "Profil" tab of a plant (REQ-055 §25.2-§25.4, F-43, F-44)."""
+"""Page object for the "Profil" tab of a plant (REQ-055 §25.2-§25.4, §26, F-43 to F-45)."""
 
 from __future__ import annotations
 
@@ -48,6 +48,13 @@ class PlantProfilePage(BasePage):
         By.CSS_SELECTOR,
         "[data-testid='identity-preview'] [data-testid='public-events-empty']",
     )
+    CAMERA = (By.CSS_SELECTOR, "[data-testid='photo-to-profile-camera']")
+    PHOTO_BUTTON = (By.CSS_SELECTOR, "[data-testid='photo-to-profile']")
+    PHOTO_DIALOG = (By.CSS_SELECTOR, "[data-testid='plant-photo-upload-dialog']")
+    PHOTO_LOOK = (By.CSS_SELECTOR, "[data-testid='plant-photo-upload-preview']")
+    PHOTO_TEXT = (By.CSS_SELECTOR, "[data-testid='photo-alt-text']")
+    PHOTO_SHOW = (By.CSS_SELECTOR, "[data-testid='plant-photo-upload-confirm']")
+    PHOTO_PLACE = (By.CSS_SELECTOR, "[data-testid='photo-on-profile']")
     DETAIL_PAGE = (By.CSS_SELECTOR, "[data-testid='plant-instance-detail-page']")
     COVER_IN_NUDGE = (
         By.CSS_SELECTOR,
@@ -250,3 +257,47 @@ class PlantProfilePage(BasePage):
             lambda d: len(d.find_elements(*self.PREVIEW_EVENTS)) == count,
             f"the preview does not show {count} events",
         )
+
+    # -- Views, the year in numbers, then and now, a photo for the profile (F-45) --
+
+    def wait_for_extra(self, name: str, text: str) -> str:
+        """Until the card ``identity-<name>`` says *text*; everything it says."""
+        self.poll().until(
+            lambda _d: text in self.part(name).text, f"identity-{name} does not say {text!r}"
+        )
+        return self.part(name).text
+
+    def show_on_profile(self, name: str) -> None:
+        """Turn on "Auf dem Profil zeigen" in the card ``identity-<name>`` and wait until it is stored."""
+        locator = (
+            By.CSS_SELECTOR,
+            f"[data-testid='identity-{name}'] [data-testid='extra-on-profile'] input",
+        )
+        self.scroll_and_click(self.wait_for_element(locator), locator=locator)
+        self.poll().until(
+            lambda d: (
+                d.find_element(*locator).is_selected() and d.find_element(*locator).is_enabled()
+            ),
+            f"identity-{name} does not go on the profile",
+        )
+
+    def take_photo(self, file_path: str) -> str:
+        """What the camera gives after a tap on "Foto zum Profil"; the description the photo will have."""
+        self.wait_for_element_clickable(self.PHOTO_BUTTON)
+        self.wait_for_element(self.CAMERA).send_keys(file_path)
+        self.wait_for_element_visible(self.PHOTO_LOOK)
+        return self.wait_for_element_visible(self.PHOTO_TEXT).text
+
+    def show_photo(self, place: str) -> str:
+        """Tap "Zeigen" and wait until the page says that the photo is *place*; all it says."""
+        self.scroll_and_click(
+            self.wait_for_element_clickable(self.PHOTO_SHOW), locator=self.PHOTO_SHOW
+        )
+        self.wait_for_element_hidden(self.PHOTO_DIALOG, timeout=25)
+        self.poll().until(
+            lambda _d: (
+                self.wait_for_element_visible(self.PHOTO_PLACE).get_attribute("data-place") == place
+            ),
+            f"the page does not say that the photo is {place!r}",
+        )
+        return self.wait_for_element_visible(self.PHOTO_PLACE).text

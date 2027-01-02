@@ -35,6 +35,8 @@ CEILINGS = [
     # #3426 — notifications (R-48): read 90 days, unread 180 days (operator decision 2026-12-30).
     ("RETENTION_NOTIFICATION_READ_DAYS", 90),
     ("RETENTION_NOTIFICATION_UNREAD_DAYS", 180),
+    # REQ-055 PS-UX-016 (F-45) — looks at a plant profile by day (R-66).
+    ("RETENTION_PROFILE_VIEW_DAYS", 30),
 ]
 # The pre-#1782 names still accepted as aliases (NFR-011 §4 last column).
 ALIAS_CEILINGS = [

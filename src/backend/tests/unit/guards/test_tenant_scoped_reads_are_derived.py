@@ -964,6 +964,11 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "system",
         "the same nightly task: profiles and log rows of any garden whose plant, garden or account is gone (F-39)",
     ),
+    ("ArangoPlantIdentityRepository", "fold_views"): Exclusion(
+        "system",
+        "the installation-wide retention task of the looks at profiles by day (NFR-011 R-66; F-45); it returns how "
+        "many profiles it changed",
+    ),
     ("ArangoPlantIdentityRepository", "purge_audit"): Exclusion(
         "system", "the installation-wide retention task of social_audit_events (NFR-011 R-31; F-39)"
     ),

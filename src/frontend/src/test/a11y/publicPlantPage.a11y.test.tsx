@@ -37,6 +37,16 @@ const PLANT: PublicPlant = {
     header_url: '/api/v1/public/media/header',
     lifespan: null,
   },
+  year_review: { year: 2026, watering_count: 14, new_leaf_count: 2, photo_count: 5 },
+  before_after: {
+    before: {
+      occurred_on: '2025-12-20',
+      url: '/l1',
+      thumbnail_url: '/s1',
+      alt_text: 'Mona, small',
+    },
+    after: { occurred_on: '2026-12-24', url: '/l2', thumbnail_url: '/s2', alt_text: 'Mona, tall' },
+  },
 };
 
 async function open(answer: () => Response, shown: string) {
@@ -73,6 +83,7 @@ describe.each(['de', 'en'])('PublicPlantPage a11y (%s)', (language) => {
     await act(() => i18n.changeLanguage(language));
     await open(() => HttpResponse.json(PLANT), 'public-profile');
     await screen.findByTestId('public-event-a');
+    await screen.findByTestId('public-before-after');
     await expectNoA11yViolations(document.body);
     await userEvent.click(screen.getByTestId('public-report'));
     await screen.findByTestId('public-report-dialog');

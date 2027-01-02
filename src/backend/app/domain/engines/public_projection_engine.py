@@ -8,6 +8,7 @@ readings and people, not even through another module (PS-ACC-034): what it canno
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import Collection, Mapping
 from datetime import UTC, date, datetime, time
 
@@ -34,12 +35,16 @@ from app.domain.models.public_projection import (
     EventTexts,
     ProfilePreview,
     ProjectionSource,
+    PublicBeforeAfter,
+    PublicComparedPhoto,
     PublicEvent,
     PublicEventDetails,
     PublicEventPhoto,
     PublicLifespan,
     PublicLink,
     PublicProfile,
+    PublicYearReview,
+    YearMoments,
 )
 
 _SHOWN_LEVELS = frozenset({IdentityVisibility.UNLISTED, IdentityVisibility.PUBLIC})
@@ -51,6 +56,8 @@ _AUTOMATIC = frozenset({EventOrigin.SENSOR, EventOrigin.HOME_ASSISTANT, EventOri
 AVATAR_SIZE, HEADER_SIZE = 512, 1280
 #: Of a photo of an event: in the list, and enlarged.
 EVENT_THUMBNAIL_SIZE, EVENT_PHOTO_SIZE = 512, 1280
+#: What a year is told by. How often is public; how much, with what and the count of leaves in a diary entry are not.
+YEAR_REVIEW_TYPES = (PlantEventType.WATERED, PlantEventType.NEW_LEAF, PlantEventType.PHOTO_ADDED)
 _PRECISION_LENGTH: Mapping[DatePrecision, int] = {
     DatePrecision.YEAR: len("2024"),
     DatePrecision.MONTH: len("2024-03"),
@@ -117,6 +124,43 @@ class PublicProjectionEngine:
         if source.is_regulated:
             restriction = VisibilityRestriction.REGULATED_SPECIES
         return restriction is None and source.visibility in _SHOWN_LEVELS and source.identity.status in _SHOWN_STATUSES
+
+    @staticmethod
+    def has_extras(identity: PlantIdentity) -> bool:
+        """Whether looks at the profile are counted, and whether it has a year in numbers and a pair of photos.
+
+        A profile that is paused or in the archive is still shown, and nothing more (F-45).
+        """
+        return identity.status == IdentityStatus.ACTIVE
+
+    @staticmethod
+    def public_year(today: date) -> int:
+        """The last whole year. The numbers of a running one go up with each watering: whoever asks every hour would
+        know the days, and when nobody is at home (PS-UX-017)."""
+        return today.year - 1
+
+    @classmethod
+    def year_review(cls, year: int, found: YearMoments) -> PublicYearReview | None:
+        """``None`` for a year in which nothing of it happened. The garden's own switch is asked by the caller."""
+        count = Counter(kind for kind, moment in found.moments if cls._day(moment, found.timezone).year == year)
+        if not any(count[kind] for kind in YEAR_REVIEW_TYPES):
+            return None
+        return PublicYearReview(
+            year=year,
+            watering_count=count[PlantEventType.WATERED],
+            new_leaf_count=count[PlantEventType.NEW_LEAF],
+            photo_count=count[PlantEventType.PHOTO_ADDED],
+        )
+
+    @staticmethod
+    def before_after(first: PublicEvent, last: PublicEvent) -> PublicBeforeAfter | None:
+        """Two events the profile shows, each with one photo, side by side.
+
+        ``None`` for two of one day: which came first is told nowhere else either (PS-PRI-003).
+        """
+        if not (first.photos and last.photos) or first.occurred_on == last.occurred_on:
+            return None
+        return PublicBeforeAfter(before=_compared_photo(first), after=_compared_photo(last))
 
     def image_at(self, address: str) -> PublicImage | None:
         """What a public address was made for. Whether it is shown, and whether it exists, is not known yet."""
@@ -202,8 +246,7 @@ class PublicProjectionEngine:
     def _event_photos(
         self, event: PlantEvent, source: ProjectionSource, photos: Collection[str], text: str, spoken: str
     ) -> list[PublicEventPhoto]:
-        plant = ", ".join(filter(None, (source.identity.display_name, source.common_name)))
-        alt_text = _ALT_TEXTS[spoken].format(plant=plant)
+        alt_text = self._photo_alt_text(source, spoken)
         if event.event_type != PlantEventType.PHOTO_ADDED:
             alt_text = f"{alt_text}: {text.partition(' ')[2].rstrip('.')}"
         shown = []
@@ -213,6 +256,11 @@ class PublicProjectionEngine:
             if url is not None and small is not None:
                 shown.append(PublicEventPhoto(url=url, thumbnail_url=small, alt_text=alt_text))
         return shown
+
+    @staticmethod
+    def _photo_alt_text(source: ProjectionSource, spoken: str) -> str:
+        plant = ", ".join(filter(None, (source.identity.display_name, source.common_name)))
+        return _ALT_TEXTS[spoken].format(plant=plant)
 
     # ── For the garden itself ─────────────────────────────────────────
 
@@ -232,6 +280,7 @@ class PublicProjectionEngine:
             hidden_because=None,
             avatar_attachment_id=avatar.attachment_id if avatar else None,
             header_attachment_id=header.attachment_id if header else None,
+            photo_alt_text=self._photo_alt_text(source, normalize_locale(source.identity.language) or DEFAULT_LOCALE),
         )
 
     def event_at_chosen_level(
@@ -365,3 +414,10 @@ class PublicProjectionEngine:
         if until is None or identity.status != IdentityStatus.ARCHIVED or not identity.show_lifespan:
             return None
         return PublicLifespan(since=since, until=until)
+
+
+def _compared_photo(event: PublicEvent) -> PublicComparedPhoto:
+    photo = event.photos[0]
+    return PublicComparedPhoto(
+        occurred_on=event.occurred_on, url=photo.url, thumbnail_url=photo.thumbnail_url, alt_text=photo.alt_text
+    )

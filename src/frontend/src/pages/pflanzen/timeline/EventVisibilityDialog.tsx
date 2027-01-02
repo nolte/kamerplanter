@@ -11,45 +11,36 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
-import { isApiError } from '@/api/errors';
-import { getPlantTimelineEvent, setPlantEventVisibility } from '@/api/endpoints/plantTimeline';
+import { getPlantTimelineEvent } from '@/api/endpoints/plantTimeline';
 import type { PlantIdentity, PlantTimelineEvent, PlantTimelineEventDetail } from '@/api/types';
 import { useNotification } from '@/hooks/useNotification';
 import { formatEventTime } from '@/utils/relativeTime';
-import { isProfileMissing, isWriteConflict, profileErrorKey } from '../profile/profileErrors';
-import { isOutcomeUnknown } from '../profile/profileNotice';
+import { profileErrorKey } from '../profile/profileErrors';
 import ServerButton from '../profile/ServerButton';
 import { textFieldKey } from '../profile/TextHintsDialog';
 import { useDiscardQuestion } from '../profile/useDiscardQuestion';
-import { useTextHints } from '../profile/useTextHints';
 import { eventText } from './timelineEvents';
+import { choiceOf, useEventVisibility, type EventChoice } from './useEventVisibility';
 
 const TEXTS = 'pages.plantTimeline.visibility';
 const CHOICES = ['rule', 'public', 'internal'] as const;
-type Choice = (typeof CHOICES)[number];
-
-/** `followers` shows an event to nobody yet, as `internal` does (F-51). */
-function choiceOf(event: PlantTimelineEvent): Choice {
-  if (!event.visibility_set_by_hand) return 'rule';
-  return event.visibility === 'public' ? 'public' : 'internal';
-}
 
 interface EventVisibilityDialogProps {
   plantInstanceKey: string;
   event: PlantTimelineEvent;
   identity: PlantIdentity;
-  onClose: () => void;
-  /** What is stored now. */
-  onRead: (event: PlantTimelineEvent) => void;
+  onClose: (isSaved: boolean) => void;
+  /** What is stored now, and whether others may see something else since the list was read. */
+  onRead: (event: PlantTimelineEvent, isSeenDifferently: boolean) => void;
   /** What the page shows may not be what is stored: read it again. */
   onOutdated: () => void;
 }
 
-/** Who may see one event of a plant (PS-EVT-005, F-44). Mounted while open. */
 /** Texts missing from what others see; nothing is missing from an entry they do not see at all. */
 const missingFrom = (found: PlantTimelineEventDetail) =>
   found.effective_visibility === 'public' ? found.withheld_texts : [];
 
+/** Who may see one event of a plant (PS-EVT-005, F-44). Mounted while open. */
 export default function EventVisibilityDialog({
   plantInstanceKey,
   event,
@@ -61,7 +52,7 @@ export default function EventVisibilityDialog({
   const { t } = useTranslation();
   const notification = useNotification();
   const titleId = useId();
-  const { askingAboutTexts, dialog } = useTextHints();
+  const { choose, dialog } = useEventVisibility(plantInstanceKey);
   const [stored, setStored] = useState(() => choiceOf(event));
   const [choice, setChoice] = useState(stored);
   const [withheld, setWithheld] = useState<string[]>([]);
@@ -74,21 +65,21 @@ export default function EventVisibilityDialog({
   const isUncertain = useRef(false);
   const cancel = () =>
     leaving(() => {
-      onClose();
+      onClose(false);
       if (isUncertain.current) onOutdated();
     });
 
   // The list may be older than this dialog, and only the single event says which texts are missing on the profile.
   const isTouched = useRef(false);
   const openedRead = useRef<AbortController | null>(null);
-  const eventKey = event.key;
+  const { key: eventKey, effective_visibility: listedVisibility } = event;
   useEffect(() => {
     const request = new AbortController();
     openedRead.current = request;
     getPlantTimelineEvent(plantInstanceKey, eventKey, request.signal).then(
       (found) => {
         if (request.signal.aborted) return;
-        onRead(found);
+        onRead(found, found.effective_visibility !== listedVisibility);
         setWithheld(missingFrom(found));
         setStored(choiceOf(found));
         setIsWaiting(found.hidden_because === 'waiting');
@@ -98,7 +89,7 @@ export default function EventVisibilityDialog({
       () => undefined,
     );
     return () => request.abort();
-  }, [plantInstanceKey, eventKey, onRead]);
+  }, [plantInstanceKey, eventKey, listedVisibility, onRead]);
 
   const missing = (fields: string[]) =>
     t(`${TEXTS}.withheld`, { fields: fields.map((field) => t(textFieldKey(field))).join(', ') });
@@ -109,72 +100,52 @@ export default function EventVisibilityDialog({
       : t(`${TEXTS}.nowHidden`);
   };
   const finish = (saved: PlantTimelineEventDetail) => {
-    onRead(saved);
+    onRead(saved, true);
     if (saved.visibility === 'public' && saved.withheld_texts.length > 0)
       notification.warning(`${outcome(saved)} ${missing(saved.withheld_texts)}`);
     else notification.success(outcome(saved));
-    onClose();
+    onClose(true);
   };
-  /** Nobody knows whether it was saved: what is stored decides. */
-  const lookUp = async () => {
-    isUncertain.current = true;
-    try {
-      const found = await getPlantTimelineEvent(plantInstanceKey, eventKey);
-      if (choiceOf(found) === choice) {
-        finish(found);
-        return;
-      }
-      onRead(found);
-      setStored(choiceOf(found));
-      setChoice(choiceOf(found));
-      setWithheld(missingFrom(found));
-      setIsWaiting(found.hidden_because === 'waiting');
-      setProblemKey(`${TEXTS}.lookedUp`);
-    } catch {
-      setProblemKey(`${TEXTS}.unknown`);
-    }
-    setSaving(false);
-  };
-
   const save = async () => {
     openedRead.current?.abort();
     setSaving(true);
     setProblemKey(null);
-    try {
-      const saved = await askingAboutTexts((confirmed) =>
-        setPlantEventVisibility(
-          plantInstanceKey,
-          eventKey,
-          choice === 'rule' ? null : choice,
-          confirmed,
-        ),
-      );
-      if (saved !== null) {
-        finish(saved);
+    const result = await choose(eventKey, choice);
+    switch (result.state) {
+      case 'saved':
+        finish(result.event);
         return;
-      }
-      setProblemKey(`${TEXTS}.textsFirst`);
-    } catch (error) {
-      if (isOutcomeUnknown(error)) {
-        await lookUp();
-        return;
-      }
-      const isConflict = isWriteConflict(error);
-      const isGone = isApiError(error) && error.errorCode === 'event.not_found';
-      if (isConflict || isGone || isProfileMissing(error)) {
-        notification.error(t(isConflict ? `${TEXTS}.conflict` : `${TEXTS}.gone`));
-        onClose();
+      case 'conflict':
+      case 'gone':
+        notification.error(t(`${TEXTS}.${result.state}`));
+        onClose(false);
         onOutdated();
         return;
-      }
-      setProblemKey(profileErrorKey(error));
+      case 'notSaved':
+        isUncertain.current = true;
+        onRead(result.event, true);
+        setStored(choiceOf(result.event));
+        setChoice(choiceOf(result.event));
+        setWithheld(missingFrom(result.event));
+        setIsWaiting(result.event.hidden_because === 'waiting');
+        setProblemKey(`${TEXTS}.lookedUp`);
+        break;
+      case 'unknown':
+        isUncertain.current = true;
+        setProblemKey(`${TEXTS}.unknown`);
+        break;
+      case 'textsFirst':
+        setProblemKey(`${TEXTS}.textsFirst`);
+        break;
+      case 'refused':
+        setProblemKey(profileErrorKey(result.error));
     }
     setSaving(false);
   };
 
   const isSeen = identity.effective_visibility !== 'internal';
   const isRetold = event.origin === 'backfill' || event.origin === 'import';
-  const help: Record<Choice, string> = {
+  const help: Record<EventChoice, string> = {
     rule: t(`${TEXTS}.${isWaiting ? 'ruleWaiting' : isRetold ? 'ruleRetold' : 'ruleHelp'}`, {
       name: identity.display_name,
     }),
@@ -202,7 +173,7 @@ export default function EventVisibilityDialog({
             value={choice}
             onChange={(_, next) => {
               isTouched.current = true;
-              setChoice(next as Choice);
+              setChoice(next as EventChoice);
             }}
           >
             {CHOICES.map((option) => (

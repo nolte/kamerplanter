@@ -287,6 +287,7 @@ class TestRetryHardening:
             "anonymize_consent_ips",
             "purge_expired_legal_retention_rows",
             "purge_expired_tenant_erasure_records",
+            "fold_profile_views",
         ],
     )
     def test_beat_tasks_retry_on_transient_transport_errors(self, task_name):

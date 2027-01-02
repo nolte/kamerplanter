@@ -1,5 +1,5 @@
 """E2E tests for REQ-055 §25.2-§25.4 — the "Profil" tab of a plant: from "no profile yet" to the shared link (F-43), and
-what the profile tells (F-44).
+what the profile tells (F-44), and its extras: views, the year in numbers, then and now, a photo for it (F-45).
 
 Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
   TC-055-001  ->  TC-055-001  Leerer Zustand „Gib Mona ein Profil" mit Beispielkarte und Bestand
@@ -8,11 +8,18 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
                   TC-055-005  Sichtprüfung der Begriffe im Link-Pfad
   TC-055-003  ->  TC-055-003  Haushalts-Default — „Speichern" statt Link
   TC-055-004  ->  TC-055-004  Anstoß nach dem ersten Foto — einmalig und abweisbar
+  TC-055-007  ->  TC-055-007  „Foto zum Profil" — ein Tippen, sofort sichtbar
   TC-055-010  ->  TC-055-010  „Link neu erzeugen" — alter Link ist ungültig
   TC-055-011  ->  TC-055-011  „Profil verbergen" — Seite nicht mehr erreichbar
                   partial: the address of the picture is covered by the integration suite
   TC-055-012  ->  TC-055-012  Link teilen und Vorschau-Dialog „So sieht der Link in WhatsApp aus"
   TC-055-013  ->  TC-055-013  „Für alle im Netz auffindbar" mit Wer-sieht-was und Foto-Hinweis
+  TC-055-014  ->  TC-055-014  Aufrufzähler nur für Verwalter
+                  partial: the viewer, who sees no number, is a vitest and covered by the integration suite
+  TC-055-015  ->  TC-055-015  Jahresrückblick
+                  partial: only photos can be given a day of last year; the counts of waterings and new leaves of
+                  last year are covered by the integration suite and a vitest
+  TC-055-016  ->  TC-055-016  Vorher/Nachher
   TC-055-017  ->  TC-055-017  Adresse ändern — alter Link leitet weiter
   TC-055-018  ->  TC-055-018  Adresse ungültig, vergeben oder zu oft geändert
   TC-055-020  ->  TC-055-020  Profil löschen mit Bestätigung
@@ -24,6 +31,7 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
   TC-055-049  ->  TC-055-049  Regeln je Art von Ereignis: eigenes Foto sofort, Schalter, Regel, Standard
                   partial: one grower; an address in a title is asked about like a name, and the name of another
                   person is covered by the integration suite
+  TC-055-051  ->  TC-055-051  „Foto zum Profil", wenn eigene Fotos nicht sofort erscheinen
 
 Every case has a plant of its own. The public page reads no session (test_req055_public_profile.py opens it without
 one), so these cases open it in the browser that created it.
@@ -31,8 +39,11 @@ one), so these cases open it in the browser that created it.
 
 from __future__ import annotations
 
+import struct
 import urllib.request
+import zlib
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -46,6 +57,7 @@ from .pages import (
     PlantTimelinePage,
     PublicPlantPage,
 )
+from .pages.field_mode_page import set_phone_viewport
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 # Two files: the same bytes again are the same photo to the server, and the gallery would not grow.
@@ -735,3 +747,288 @@ def test_tc_055_049_a_title_with_an_address_is_asked_about_before_others_read_it
     shown = visitor.events()
     assert len(shown) == 1 and "Ostweg 3" in shown[0], f"TC-055-049: the page shows {shown}"
     assert "Am Fenster" not in shown[0], "TC-055-049: the text of the diary is never shown"
+
+
+def _another_photo(tmp_path: Path, number: int) -> str:
+    """A picture of one colour that no other *number* has: the app encodes a photo anew before it sends it, so only
+    another picture is another photo to the server."""
+    side = 64
+    row = b"\x00" + bytes((40 * number % 256, 120, 60)) * side
+    chunks = (
+        (b"IHDR", struct.pack(">2I5B", side, side, 8, 2, 0, 0, 0)),
+        (b"IDAT", zlib.compress(row * side)),
+        (b"IEND", b""),
+    )
+    path = tmp_path / f"photo-{number}.png"
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + b"".join(
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            for kind, data in chunks
+        )
+    )
+    return str(path)
+
+
+def _dated_photos(
+    gallery: PlantPhotoGalleryPage,
+    base_url: str,
+    seed: dict,
+    plant_key: str,
+    files: list[str],
+    days: list[date],
+) -> list[str]:
+    """Put photos into the gallery and give each its day; the keys of their events in the same order.
+
+    The gallery lists them newest first, and by the time of the upload as long as none has a day of its own.
+    """
+    gallery.open(plant_key)
+    known: set[str] = set()
+    attachments: list[str] = []
+    path = f"/plant-instances/{plant_key}"
+    for number, file in enumerate(files, start=1):
+        gallery.open_upload_dialog()
+        gallery.select_file(file)
+        gallery.wait_for_upload_preview()
+        gallery.confirm_upload()
+        gallery.wait_for_photo_count(number)
+        listed = _call(base_url, seed, "GET", f"{path}/photos")["photos"]
+        new = {photo["attachment_id"] for photo in listed} - known
+        assert len(new) == 1, f"one photo must be new, the API lists {listed}"
+        known |= new
+        attachments += new
+    for attachment, day in zip(attachments, days, strict=True):
+        _call(
+            base_url,
+            seed,
+            "PATCH",
+            f"{path}/photos/{attachment}",
+            {"taken_on": day.isoformat()},
+        )
+    events = _call(base_url, seed, "GET", f"{path}/timeline?event_types=photo_added")["items"]
+    by_day = {event["occurred_at"][:10]: event["key"] for event in events}
+    assert sorted(by_day) == sorted(day.isoformat() for day in days), (
+        f"every photo must have its event on its day, the API lists {events}"
+    )
+    return [by_day[day.isoformat()] for day in days]
+
+
+def _pause(base_url: str, seed: dict, plant_key: str) -> None:
+    _call(
+        base_url,
+        seed,
+        "POST",
+        f"/plant-instances/{plant_key}/identity/status",
+        {"status": "paused"},
+    )
+
+
+def test_tc_055_007_a_photo_goes_to_the_profile_with_two_taps(
+    browser: WebDriver,
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    screenshot,
+) -> None:
+    """TC-055-007 — camera, a look at the photo, "Zeigen": it is on the profile, described, without another question."""
+    set_phone_viewport(browser)
+    key, name, slug = shared_plant("unlisted")
+    link = _call(base_url, e2e_seed_data, "GET", f"/plant-instances/{key}/identity/share-link")
+    address = link["url"].rpartition("/p/")[2]
+    profile.open_info(key)
+    described = profile.take_photo(str(PHOTOS[0]))
+    screenshot("055_007_01_look", "Vorschau mit Beschreibung vor dem Zeigen")
+    assert f"Foto von {name}" in described, f"TC-055-007: the description is {described!r}"
+    assert profile.fits_the_screen(), "TC-055-007: the preview must not scroll sideways"
+    said = profile.show_photo("shown")
+    screenshot("055_007_02_shown", "Das Foto steht auf dem Profil")
+    assert "steht jetzt auch auf dem Profil" in said, f"TC-055-007: the page says {said!r}"
+    assert profile.fits_the_screen(), "TC-055-007: the answer must not scroll sideways"
+    _assert_everyday_words(profile, "the page of the plant")
+
+    visitor.require_branch(visitor.open(address), "content", "shared profile")
+    shown = visitor.events()
+    assert len(shown) == 1 and "Ein neues Foto." in shown[0], f"TC-055-007: the page shows {shown}"
+    assert visitor.event_photo_texts() == [f"Foto von {name}, Basilikum"]
+    events = _call(base_url, e2e_seed_data, "GET", f"/plant-instances/{key}/timeline")["items"]
+    photos = [event for event in events if event["event_type"] == "photo_added"]
+    assert [event["origin"] for event in photos] == ["user"], (
+        f"TC-055-007: one photo by a person must be in the history, the API lists {photos}"
+    )
+
+
+def test_tc_055_014_who_keeps_a_profile_sees_how_often_it_was_opened(
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    screenshot,
+) -> None:
+    """TC-055-014 — three visits are three views, in the tab only; a paused profile counts none."""
+    key, _name, slug = shared_plant("public")
+    for _ in range(3):
+        visitor.require_branch(visitor.open(slug), "content", "shared profile")
+    assert "angesehen" not in visitor.text(), "TC-055-014: visitors are not told the number"
+
+    profile.require_branch(profile.open(key), "content", "plant with a profile")
+    said = profile.wait_for_extra("view-count", "Dein Profil wurde 3-mal angesehen.")
+    screenshot("055_014_01_views", "Aufrufzahl im Tab Profil")
+    for sentence in (
+        "Auch Besuche aus deinem Garten zählen mit",
+        "Messengern zählt nicht",
+        "Über die Besucher wird nichts gespeichert.",
+    ):
+        assert sentence in said, f"TC-055-014: {sentence!r} is missing in {said!r}"
+
+    _pause(base_url, e2e_seed_data, key)
+    visitor.require_branch(visitor.open(slug), "content", "paused profile, which stays readable")
+    profile.require_branch(profile.open(key), "content", "paused profile in the garden")
+    profile.wait_for_extra("view-count", "Dein Profil wurde 3-mal angesehen.")
+
+
+def test_tc_055_015_the_last_whole_year_goes_on_the_profile_when_switched_on(
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    gallery: PlantPhotoGalleryPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    tmp_path: Path,
+    screenshot,
+) -> None:
+    """TC-055-015 — both years in the garden, and on the page only the last whole one, once that is switched on."""
+    key, name, slug = shared_plant("public")
+    path = f"/plant-instances/{key}"
+    running = _call(base_url, e2e_seed_data, "GET", f"{path}/identity/year-review")["year"]
+    last = running - 1
+    _dated_photos(
+        gallery,
+        base_url,
+        e2e_seed_data,
+        key,
+        [_another_photo(tmp_path, number) for number in (1, 2)],
+        [date(last, 5, 4), date(last, 8, 9)],
+    )
+    for _ in range(3):
+        _call(
+            base_url,
+            e2e_seed_data,
+            "POST",
+            "/watering-logs",
+            {"plant_keys": [key], "volume_liters": 0.5},
+            expect=201,
+        )
+
+    profile.require_branch(profile.open(key), "content", "plant with a profile")
+    last_year = f"{name} hat {last} 2 Fotos gesammelt."
+    said = profile.wait_for_extra("year-review", last_year)
+    screenshot("055_015_01_years", "Jahresrückblick im Tab Profil")
+    assert f"{name} wurde {running} 3× gegossen." in said, f"TC-055-015: the card says {said!r}"
+    assert f"zeigt das Profil nur das letzte ganze Jahr, {last}" in said, (
+        f"TC-055-015: the card does not say which year others see: {said!r}"
+    )
+    visitor.open(slug)
+    assert not visitor.has_extras(), "TC-055-015: nothing of it is on the page before the switch"
+
+    profile.open(key)
+    profile.show_on_profile("year-review")
+    visitor.open(slug)
+    shown = visitor.year_review()
+    screenshot("055_015_02_public", "Jahresrückblick auf dem Profil")
+    assert last_year in shown, f"TC-055-015: the page says {shown!r}"
+    assert str(running) not in shown, "TC-055-015: nothing about the running year"
+
+
+def test_tc_055_016_then_and_now_shows_only_photos_of_the_profile(
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    timeline: PlantTimelinePage,
+    gallery: PlantPhotoGalleryPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    tmp_path: Path,
+    screenshot,
+) -> None:
+    """TC-055-016 — the oldest and the newest photo on the profile, not the older one kept in the garden."""
+    key, name, slug = shared_plant("public")
+    year = utc_today().year
+    kept, older, _newer = _dated_photos(
+        gallery,
+        base_url,
+        e2e_seed_data,
+        key,
+        [_another_photo(tmp_path, number) for number in (1, 2, 3)],
+        [date(year - 3, 6, 1), date(year - 2, 6, 1), date(year - 1, 6, 1)],
+    )
+    described = f"Foto von {name}, Basilikum"
+    newest = (f"Nachher\n01.06.{year - 1}", described)
+    timeline.open(key)
+    assert timeline.compared_photos() == [(f"Vorher\n01.06.{year - 3}", described), newest]
+    timeline.choose_who_sees(kept, "internal")
+    timeline.wait_for_status(kept, "Nicht gezeigt")
+
+    timeline.open(key)
+    pair = [(f"Vorher\n01.06.{year - 2}", described), newest]
+    assert timeline.compared_photos() == pair
+    screenshot("055_016_01_history", "Vorher und nachher über dem Verlauf")
+    visitor.open(slug)
+    assert not visitor.has_extras(), "TC-055-016: no comparison on the page before the switch"
+
+    profile.open(key)
+    profile.show_on_profile("before-after")
+    visitor.open(slug)
+    assert visitor.compared_photos() == pair
+    screenshot("055_016_02_public", "Vorher und nachher auf dem Profil")
+
+    timeline.open(key)
+    assert timeline.compared_photos() == pair
+    timeline.choose_who_sees(older, "internal")
+    timeline.wait_for_no_comparison()
+    visitor.open(slug)
+    assert not visitor.has_extras(), "TC-055-016: one photo alone is no comparison"
+
+
+def test_tc_055_051_a_photo_for_the_profile_is_shown_even_if_others_wait(
+    browser: WebDriver,
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    gallery: PlantPhotoGalleryPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    tmp_path: Path,
+    screenshot,
+) -> None:
+    """TC-055-051 — "Zeigen" releases just this photo; on a paused profile the page says that nobody sees it."""
+    set_phone_viewport(browser)
+    key, _name, slug = shared_plant("public")
+    profile.require_branch(profile.open(key), "content", "plant with a profile")
+    profile.set_own_actions(False)
+    _upload(gallery, key, 1)
+
+    profile.open_info(key)
+    profile.take_photo(_another_photo(tmp_path, 1))
+    profile.show_photo("shown")
+    screenshot("055_051_01_shown", "Nur dieses Foto steht auf dem Profil")
+    visitor.open(slug)
+    shown = visitor.events()
+    assert len(shown) == 1 and "Ein neues Foto." in shown[0], (
+        f"TC-055-051: only the photo of the button is on the page, it shows {shown}"
+    )
+    rules = _call(base_url, e2e_seed_data, "GET", f"/plant-instances/{key}/identity/policy")
+    assert rules["show_own_actions_immediately"] is False, "TC-055-051: the setting stays off"
+
+    _pause(base_url, e2e_seed_data, key)
+    profile.open_info(key)
+    profile.take_photo(_another_photo(tmp_path, 2))
+    said = profile.show_photo("resting")
+    screenshot("055_051_02_paused", "Pausiertes Profil: Das Foto ist nur in der Galerie")
+    assert "in der Galerie" in said and "gerade nicht zu sehen" in said, (
+        f"TC-055-051: the page says {said!r}"
+    )
+    gallery.open(key)
+    gallery.wait_for_photo_count(3)

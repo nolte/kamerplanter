@@ -41,6 +41,8 @@ interface ProfileLinkProps {
   name: string;
   wish: LinkWish | null;
   onWishDone: () => void;
+  /** A switch of the profile is being saved. */
+  isSwitching: boolean;
   /** Resolves to whether it was saved. */
   onMessengers: (allowed: boolean) => Promise<boolean>;
 }
@@ -54,6 +56,7 @@ export default function ProfileLink({
   name,
   wish,
   onWishDone,
+  isSwitching,
   onMessengers,
 }: ProfileLinkProps) {
   const { t } = useTranslation();
@@ -200,7 +203,7 @@ export default function ProfileLink({
                 slotProps={{ input: { 'aria-describedby': switchHelpId } }}
               />
             }
-            disabled={saving || !online}
+            disabled={saving || isSwitching || !online}
             label={t('pages.plantIdentity.messenger.switch')}
             sx={{ minHeight: 44 }}
             data-testid="identity-messenger-switch"
@@ -275,7 +278,7 @@ export default function ProfileLink({
           <ServerButton
             variant="contained"
             onClick={() => void answer(true)}
-            loading={saving}
+            loading={saving || isSwitching}
             sx={{ minHeight: 44 }}
             data-testid="identity-messenger-yes"
           >
