@@ -23,6 +23,7 @@ class PlantProfilePage(BasePage):
     CARD = _testid("card")
     LEVEL_CHIP = _testid("level-chip")
     NUDGE = _testid("nudge")
+    MESSENGER_DIALOG = _testid("messenger-dialog")
     SLUG_INPUT = _testid("slug-input")
     ADDRESS_ERROR = _testid("address-error")
     SUGGESTIONS = (By.CSS_SELECTOR, "[data-testid='identity-address-suggestions'] [role='button']")
@@ -42,17 +43,27 @@ class PlantProfilePage(BasePage):
     )
 
     def open(self, plant_key: str) -> SettledState:
-        """Deep-link to the tab (``#identity``); it settles on the profile or on "no profile yet"."""
+        """Deep-link to the tab (``#identity``). Settles on the profile or on "empty"; the test says which one it needs."""
         # The same document with another fragment only would not be loaded again.
         self.driver.get("about:blank")
         self.navigate(f"{self.PATH_PREFIX}/{plant_key}#identity")
-        return self.wait_for_content(self.CARD, "plant profile", extra={"empty": self.EMPTY})
+        return self.wait_for_page_settled(self.CARD, "plant profile", extra={"empty": self.EMPTY})
 
     def open_info(self, plant_key: str) -> None:
         """The page of the plant on its first tab."""
         self.driver.get("about:blank")
         self.navigate(f"{self.PATH_PREFIX}/{plant_key}")
         self.wait_for_content(self.DETAIL_PAGE, "plant detail page")
+
+    def wait_for_hint_answer(self) -> None:
+        """The server said whether the hint is due. Before that, no hint on the page means nothing."""
+        self.poll().until(
+            lambda d: d.execute_script(
+                "return performance.getEntriesByType('resource')"
+                ".some((e) => e.name.endsWith('/identity/nudge') && e.responseEnd > 0);"
+            ),
+            "nobody asked whether the hint is due",
+        )
 
     def part(self, name: str) -> WebElement:
         """The visible element ``identity-<name>``."""
@@ -140,7 +151,11 @@ class PlantProfilePage(BasePage):
         self.wait_for_element_hidden(self.CONFIRM_DIALOG)
 
     def address(self) -> str:
-        """The link of the profile without the part in front of ``/p/``."""
+        """The link of the profile without the part in front of ``/p/``; the field is empty while it is fetched."""
+        self.poll().until(
+            lambda _d: self.wait_for_element_visible(self.LINK_FIELD).get_attribute("value"),
+            "the link does not appear",
+        )
         field = self.wait_for_element_visible(self.LINK_FIELD)
         return (field.get_attribute("value") or "").rpartition("/p/")[2]
 

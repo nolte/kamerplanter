@@ -45,6 +45,7 @@ PHOTO_HINT = (
     "Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. "
     "Schau kurz drüber."
 )
+OWN_WORDS = "Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
 #: PS-ACC-078. The texts themselves are guarded in profileVocabulary.test.ts; here it is the page as a whole.
 FORBIDDEN = ("Mastodon", "Provider", "Policy", "Slug", "Allowlist", "unlisted", "Identität")
 
@@ -181,7 +182,8 @@ def test_tc_055_001_a_plant_without_a_profile_says_what_one_is(
     profile.press("what-others-see")
     explained = profile.part("who-sees-what").text
     screenshot("055_001_01_empty", "Tab Profil ohne Profil")
-    assert "Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name." in explained
+    assert "Das sehen sie nie: Sensorwerte, Dünger, Notizen." in explained
+    assert OWN_WORDS in explained
     _assert_everyday_words(profile, "the empty tab")
 
 
@@ -219,7 +221,8 @@ def test_tc_055_002_three_steps_lead_to_the_copied_link(
     screenshot("055_002_02_level", "Schritt 2: Wer darf das sehen?")
     assert PHOTO_HINT in step
     assert "Den Link finden Suchmaschinen nicht." in step
-    assert "Das sehen sie nie: Wohnort" in step
+    assert "Das sehen sie nie: Sensorwerte, Dünger, Notizen." in step
+    assert OWN_WORDS in step
     _assert_everyday_words(profile, "step 2")
 
     profile.to_preview()
@@ -249,7 +252,7 @@ def test_tc_055_003_a_profile_for_the_garden_has_no_link(
 ) -> None:
     """TC-055-003 — with the default level the last step says "Speichern", and no link exists afterwards."""
     key, _ = plant()
-    profile.open(key)
+    profile.require_branch(profile.open(key), "empty", "plant without a profile")
     profile.to_levels()
     assert not profile.has("photo-hint"), "TC-055-003: the hint is for levels above the garden"
     profile.to_preview()
@@ -268,9 +271,13 @@ def test_tc_055_004_the_first_photo_leads_to_one_hint(
     plant: Callable[..., tuple[str, str]],
     screenshot,
 ) -> None:
-    """TC-055-004 — shown with the plant's own photo after the first one, and never again after "Nicht jetzt"."""
+    """TC-055-004 — shown with the plant's own photo after the first one, and never again after "Nicht jetzt".
+
+    The hint needs public profiles: both backends of ``docker-compose.e2e.yml`` have them switched on.
+    """
     key, name = plant()
     profile.open_info(key)
+    profile.wait_for_hint_answer()
     assert profile.is_absent_within(profile.NUDGE, 3), "TC-055-004: nothing to show yet"
 
     _upload(gallery, key, 1)
@@ -285,6 +292,7 @@ def test_tc_055_004_the_first_photo_leads_to_one_hint(
     _upload(gallery, key, 2)
     assert profile.is_absent_within(profile.NUDGE, 3), "TC-055-004: dismissed is dismissed"
     profile.open_info(key)
+    profile.wait_for_hint_answer()
     assert profile.is_absent_within(profile.NUDGE, 3), "TC-055-004: also after loading again"
 
 
@@ -296,7 +304,7 @@ def test_tc_055_010_renewing_the_link_in_the_tab(
 ) -> None:
     """TC-055-010 — a warning first; then only the new link opens the profile."""
     key, _, _ = shared_plant("unlisted")
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     before = profile.address()
     profile.more("link-rotate")
     warning = profile.wait_for_element_visible(profile.CONFIRM_DIALOG).text
@@ -317,7 +325,7 @@ def test_tc_055_011_hiding_a_profile_and_showing_it_again(
 ) -> None:
     """TC-055-011 — hidden, the link shows nothing; with the level chosen again it does."""
     key, _, _ = shared_plant("unlisted")
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     address = profile.address()
     assert "jederzeit rückgängig" in profile.part("card").text
     profile.press("hide")
@@ -326,7 +334,7 @@ def test_tc_055_011_hiding_a_profile_and_showing_it_again(
     screenshot("055_011_01_hidden", "Verborgenes Profil")
     visitor.require_branch(visitor.open(address), "not_found", "hidden profile")
 
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     profile.change_level("unlisted")
     assert not profile.has("photo-hint"), "TC-055-011: the photo hint is for the first time"
     profile.save_level()
@@ -341,9 +349,9 @@ def test_tc_055_012_sharing_asks_once_how_the_link_may_look(
     base_url: str,
     screenshot,
 ) -> None:
-    """TC-055-012 — without a share menu the link is copied; only after "Ja, ok" a messenger reads the name."""
+    """TC-055-012 — it asks until somebody allows it; without a share menu the link is copied; only after "Ja, ok" a messenger reads the name."""
     key, name, _ = shared_plant("unlisted")
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     address = profile.address()
     assert name not in _without_javascript(base_url, address)[0], (
         "TC-055-012: nobody allowed that yet"
@@ -364,6 +372,8 @@ def test_tc_055_012_sharing_asks_once_how_the_link_may_look(
     assert profile.page_shows_text("Link kopiert")
     assert profile.paste().endswith(f"/p/{address}")
     assert name in _without_javascript(base_url, address)[0]
+    profile.press("share")
+    assert profile.is_absent_within(profile.MESSENGER_DIALOG, 2), "TC-055-012: allowed is allowed"
 
 
 def test_tc_055_013_a_profile_everybody_can_find(
@@ -375,7 +385,7 @@ def test_tc_055_013_a_profile_everybody_can_find(
 ) -> None:
     """TC-055-013 — the third level explains itself, needs no secret part and keeps search engines out by default."""
     key, name = plant()
-    profile.open(key)
+    profile.require_branch(profile.open(key), "empty", "plant without a profile")
     profile.to_levels()
     profile.choose("public")
     step = profile.part("step-2").text
@@ -395,7 +405,7 @@ def test_tc_055_013_a_profile_everybody_can_find(
     visitor.require_branch(visitor.open(address), visitor.BRANCH_CONTENT, "public profile")
     assert visitor.name() == name
 
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     profile.change_level("unlisted")
     assert not profile.has("photo-hint"), "TC-055-013: the photo hint comes once"
 
@@ -408,7 +418,7 @@ def test_tc_055_017_an_old_address_leads_to_the_new_one(
 ) -> None:
     """TC-055-017 — the dialog says what happens to the old link, and that is what happens."""
     key, name, slug = shared_plant("public")
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     profile.more("change-address")
     assert "noch etwa zwölf Monate" in profile.part("address-dialog").text
     screenshot("055_017_01_address", "Adresse ändern")
@@ -439,7 +449,7 @@ def test_tc_055_018_an_address_that_does_not_work_says_why(
             f"/plant-instances/{key}/identity/slug",
             {"public_slug": f"{slug}-{number}", "old_slug_mode": "redirect"},
         )
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     current = profile.address()
     profile.more("change-address")
     for address, reason in (
@@ -454,11 +464,11 @@ def test_tc_055_018_an_address_that_does_not_work_says_why(
     profile.save_address(f"{slug}-im-flur")
     profile.wait_for_address_error("schon dreimal in 30 Tagen geändert")
     screenshot("055_018_01_too-often", "Adresse zu oft geändert")
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     assert profile.address() == current, "TC-055-018: nothing was saved"
 
     other, _, _ = shared_plant("public")
-    profile.open(other)
+    profile.require_branch(profile.open(other), profile.BRANCH_CONTENT, "plant with a profile")
     profile.more("change-address")
     profile.save_address(taken)
     profile.wait_for_address_error("Diese Adresse ist schon vergeben")
@@ -488,7 +498,7 @@ def test_tc_055_020_deleting_a_profile_needs_its_address(
     _call(base_url, seed, "POST", path, {"display_name": name, "public_slug": slug}, expect=201)
     _call(base_url, seed, "PUT", f"{path}/visibility", {"visibility": "public"})
 
-    profile.open(key)
+    profile.require_branch(profile.open(key), profile.BRANCH_CONTENT, "plant with a profile")
     profile.more("delete")
     dialog = profile.part("delete-dialog").text
     assert "Die Pflanze, ihre Fotos und ihr Verlauf bleiben." in dialog
@@ -517,7 +527,7 @@ def test_tc_055_021_a_cannabis_plant_stays_in_the_garden(
 ) -> None:
     """TC-055-021 — the levels above the garden cannot be chosen, the reason is there, and saving works."""
     key, _ = plant("Cannabis sativa")
-    profile.open(key)
+    profile.require_branch(profile.open(key), "empty", "plant without a profile")
     profile.to_levels()
     profile.press("more-options")
     reason = profile.part("level-restricted").text
