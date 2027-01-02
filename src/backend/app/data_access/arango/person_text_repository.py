@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from dataclasses import asdict
+from itertools import batched
 from typing import Any, cast
 
 from arango.cursor import Cursor
@@ -11,7 +13,7 @@ from arango.database import StandardDatabase
 from app.common.types import TenantKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.tenant_scope import readable_or_null
-from app.domain.interfaces.person_text_repository import IPersonTextRepository, TextHolder
+from app.domain.interfaces.person_text_repository import IPersonTextRepository, TextHolder, TextMark
 
 _EVENT_TEXTS = f"""
 FOR e IN {col.PLANT_EVENTS}
@@ -25,10 +27,10 @@ FOR e IN {col.PLANT_EVENTS}
   )
   LET texts = {{title: [entry.title], caption: captions, pest_name: [e.payload.pest_name], label: [e.payload.label]}}
   FILTER LENGTH(FLATTEN(VALUES(texts))[* FILTER CURRENT != null]) > 0
-  RETURN {{key: e._key, texts, answers: e.checked_texts || []}}
+  RETURN {{key: e._key, texts, answers: e.checked_texts || [], held: e.held_texts || []}}
 """
 
-_NAMES_ON_PROFILES = f"""
+_PROFILE_TEXTS = f"""
 FOR i IN {col.PLANT_IDENTITIES}
   FILTER i.tenant_key == @tenant_key AND i.plant_instance_key != null
   LET plant = DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", i.plant_instance_key))
@@ -39,25 +41,39 @@ FOR i IN {col.PLANT_IDENTITIES}
   LET is_own = (species.tenant_key || "") != ""
   LET common = APPEND(species.common_names || [], FLATTEN(VALUES(species.common_names_i18n || {{}})))
   LET texts = {{
+    display_name: [i.display_name],
+    bio: [i.bio],
+    ambience_text: [i.ambience_text],
+    origin_text: [i.origin_text],
+    location_label: [i.location_label],
+    links: (i.links || [])[*].label,
     scientific_name: is_own ? [species.scientific_name] : [],
     common_name: is_own ? common : [],
     cultivar: (cultivar.tenant_key || "") != "" ? [cultivar.name] : []
   }}
-  FILTER LENGTH(FLATTEN(VALUES(texts))) > 0
-  RETURN {{key: i._key, texts, answers: i.checked_names || []}}
+  RETURN {{key: i._key, texts, answers: i.checked_names || [], held: i.held_texts || []}}
 """
 
+#: How many are marked in one statement, which commits by itself.
+BATCH = 500
+
 _WITHHOLD_OF_EVENTS = f"""
-FOR key IN ATTRIBUTES(@fields)
-  LET doc = DOCUMENT(CONCAT("{col.PLANT_EVENTS}/", key))
+FOR mark IN @marks
+  LET doc = DOCUMENT(CONCAT("{col.PLANT_EVENTS}/", mark.key))
   FILTER doc != null AND doc.tenant_key == @tenant_key
-  UPDATE doc WITH {{held_texts: UNION_DISTINCT(doc.held_texts || [], @fields[key])}} IN {col.PLANT_EVENTS}
+  UPDATE doc WITH {{
+    held_texts: UNION_DISTINCT(doc.held_texts || [], mark.fields),
+    checked_texts: MINUS(UNION_DISTINCT(doc.checked_texts || [], mark.answers), mark.withdrawn)
+  }} IN {col.PLANT_EVENTS}
 """
 _WITHHOLD_ON_PROFILES = f"""
-FOR key IN ATTRIBUTES(@fields)
-  LET doc = DOCUMENT(CONCAT("{col.PLANT_IDENTITIES}/", key))
+FOR mark IN @marks
+  LET doc = DOCUMENT(CONCAT("{col.PLANT_IDENTITIES}/", mark.key))
   FILTER doc != null AND doc.tenant_key == @tenant_key
-  UPDATE doc WITH {{held_texts: UNION_DISTINCT(doc.held_texts || [], @fields[key])}} IN {col.PLANT_IDENTITIES}
+  UPDATE doc WITH {{
+    held_texts: UNION_DISTINCT(doc.held_texts || [], mark.fields),
+    checked_names: MINUS(UNION_DISTINCT(doc.checked_names || [], mark.answers), mark.withdrawn)
+  }} IN {col.PLANT_IDENTITIES}
 """
 
 
@@ -69,18 +85,22 @@ class ArangoPersonTextRepository(IPersonTextRepository):
         found = self._db.aql.execute(_EVENT_TEXTS, bind_vars={"tenant_key": tenant_key})
         return [_holder(row) for row in cast(Cursor, found)]
 
-    def names_on_profiles(self, *, tenant_key: TenantKey) -> list[TextHolder]:
-        found = self._db.aql.execute(_NAMES_ON_PROFILES, bind_vars={"tenant_key": tenant_key})
+    def texts_of_profiles(self, *, tenant_key: TenantKey) -> list[TextHolder]:
+        found = self._db.aql.execute(_PROFILE_TEXTS, bind_vars={"tenant_key": tenant_key})
         return [_holder(row) for row in cast(Cursor, found)]
 
-    def withhold_of_events(self, fields: Mapping[str, Sequence[str]], *, tenant_key: TenantKey) -> None:
-        self._db.aql.execute(_WITHHOLD_OF_EVENTS, bind_vars={"fields": dict(fields), "tenant_key": tenant_key})
+    def withhold_of_events(self, marks: Sequence[TextMark], *, tenant_key: TenantKey) -> None:
+        for batch in batched(marks, BATCH, strict=False):
+            bind_vars: dict[str, Any] = {"marks": [asdict(mark) for mark in batch], "tenant_key": tenant_key}
+            self._db.aql.execute(_WITHHOLD_OF_EVENTS, bind_vars=bind_vars)
 
-    def withhold_on_profiles(self, fields: Mapping[str, Sequence[str]], *, tenant_key: TenantKey) -> None:
-        self._db.aql.execute(_WITHHOLD_ON_PROFILES, bind_vars={"fields": dict(fields), "tenant_key": tenant_key})
+    def withhold_on_profiles(self, marks: Sequence[TextMark], *, tenant_key: TenantKey) -> None:
+        for batch in batched(marks, BATCH, strict=False):
+            bind_vars: dict[str, Any] = {"marks": [asdict(mark) for mark in batch], "tenant_key": tenant_key}
+            self._db.aql.execute(_WITHHOLD_ON_PROFILES, bind_vars=bind_vars)
 
 
 def _holder(row: dict[str, Any]) -> TextHolder:
     by_field: dict[str, list[str | None]] = row["texts"]
     texts = {field: [text for text in found if text] for field, found in by_field.items()}
-    return TextHolder(row["key"], texts, frozenset(row["answers"]))
+    return TextHolder(row["key"], texts, frozenset(row["answers"]), frozenset(row["held"]))

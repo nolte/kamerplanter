@@ -1265,7 +1265,7 @@ Ein Ereignis ist nie sichtbarer als das Profil. Hat das Profil eine niedrigere S
 }
 ```
 
-`disclose` gibt Angaben einer Art frei; welche möglich sind, steht in `disclosable`. Klingt ein freigegebener Text nach einer Adresse oder nennt er ein Mitglied, lässt das Profil ihn weg und `withheld_texts` nennt ihn. Mit `PATCH` auf `public` bekommst du dann `409 identity.text_hints` und kannst ihn mit `confirm_hints` bestätigen. Das bleibt so, wenn das Mitglied den Garten verlässt, sein Konto löscht oder sich umbenennt: Der Text fehlt, bis ihn jemand bestätigt. Was schon bestätigt ist, bleibt zu sehen.
+`disclose` gibt Angaben einer Art frei; welche möglich sind, steht in `disclosable`. Klingt ein freigegebener Text nach einer Adresse oder nennt er ein Mitglied, lässt das Profil ihn weg und `withheld_texts` nennt ihn. Mit `PATCH` auf `public` bekommst du dann `409 identity.text_hints` und kannst ihn mit `confirm_hints` bestätigen. Das bleibt so, wenn das Mitglied den Garten verlässt, sein Konto löscht oder sich umbenennt: Der Text fehlt, bis ihn jemand bestätigt. Was schon bestätigt ist, bleibt zu sehen. Löschst du das Profil, fragt das nächste nach allen diesen Texten neu. Auch die Texte des Profils selbst, etwa `bio`, fragen vor dem Teilen nach. Ein Konto kann seinen Anzeigenamen höchstens zehnmal am Tag ändern (`RATE_LIMIT_DISPLAY_NAME_CHANGES`), danach antwortet `PATCH /api/v1/users/me` mit `429 RATE_LIMIT_EXCEEDED`.
 
 | Status | `error_code` | Bedeutung |
 |--------|--------------|-----------|

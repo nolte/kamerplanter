@@ -7,8 +7,11 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from arango.aql import AQL
+from arango.exceptions import AQLQueryExecuteError
 
 from app.data_access.arango import collections as col
+from app.data_access.arango import person_text_repository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.person_text_repository import ArangoPersonTextRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
@@ -207,6 +210,105 @@ def test_a_name_stays_held_on_the_next_profile_of_the_plant(db, garden) -> None:
     _share(garden, level="internal", slug="lisa")
     _level(garden)
     assert visitor(db).get(f"{DATA}lisa").json()["profile"]["common_name"] == "Maltes Liebling"
+
+
+def _own_texts(db, garden) -> None:  # noqa: F811
+    _own_species(db, "Maltes Liebling")
+    _share(garden, level="internal")
+    _level(garden)
+    _told(garden, new_leaf={"mode": "auto", "disclose": ["title"]})
+
+
+@pytest.mark.parametrize("first", ["the person leaves", "the profile is deleted"])
+def test_deleting_the_profile_ends_the_confirmation_and_not_the_question(db, garden, first) -> None:  # noqa: F811
+    """PS-PI-019 takes the answers back; nobody knows the name any more when the next profile asks."""
+    _own_texts(db, garden)
+    event = _of_source(db, _milestone(db, title="Besuch bei Malte"))["_key"]
+    _release(garden, event)
+    if first == "the person leaves":
+        _goes(db, "leaves")
+        assert _listed(db)[0]["title"] == "Besuch bei Malte" and _common_name(db) == "Maltes Liebling"
+        _delete(garden)
+    else:
+        _delete(garden)
+        _goes(db, "leaves")
+    _share(garden, level="internal", slug="lisa")
+    _level(garden)
+    _told(garden, new_leaf={"mode": "auto", "disclose": ["title"]})
+    _release(garden, event)
+    assert _listed(db, "lisa")[0]["title"] == "Besuch bei Malte"
+
+
+def test_the_answer_about_one_who_left_does_not_cover_the_next_one(db, garden) -> None:  # noqa: F811
+    _share(garden)
+    _told(garden, new_leaf={"mode": "auto", "disclose": ["title"]})
+    event = _of_source(db, _milestone(db, title="Malte mit Ostrid"))["_key"]
+    _release(garden, event)
+    put(db, col.USERS, _key="new", display_name="Ostrid", email="new@example.org", is_active=True)
+    put(db, col.MEMBERSHIPS, _key="m_new", tenant_key=A, user_key="new", role="viewer", is_active=True)
+    _goes(db, "leaves")
+    _tenants(db).leave_tenant(A, "new")
+    assert _listed(db)[0]["title"] is None
+
+
+@pytest.mark.parametrize("field", ["display_name", "bio", "ambience_text", "origin_text", "location_label", "links"])
+def test_a_text_of_the_profile_is_asked_about_after_the_person_left(db, garden, field) -> None:  # noqa: F811
+    _share(garden, level="internal")
+    text = "Malte pflegt mich"
+    value = [{"label": text, "url": "https://example.org/x"}] if field == "links" else text
+    shown = {"location_disclosure": "city"} if field == "location_label" else {}
+    assert garden.call("PATCH", "p1", **{field: value}, **shown).status_code == 200
+    _goes(db, "leaves")
+    _level(garden)
+    assert visitor(db).get(f"{DATA}mona").status_code == 200
+
+
+def test_a_held_text_of_a_deleted_profile_says_nothing_about_the_next_one(db, garden) -> None:  # noqa: F811
+    _share(garden, level="internal")
+    garden.call("PATCH", "p1", bio="Malte pflegt mich")
+    _goes(db, "leaves")
+    _delete(garden)
+    _share(garden, level="internal", slug="lisa", bio="Ich wachse")
+    assert garden.call("PUT", "p1", "/visibility", visibility="public").status_code == 200
+
+
+def test_an_everyday_name_withholds_no_everyday_text(db, garden) -> None:  # noqa: F811
+    """Whoever takes the name "Das Blatt Neue" and gives it back holds only texts with the whole name."""
+    _share(garden)
+    _told(garden, new_leaf={"mode": "auto", "disclose": ["title"]})
+    for title in ("Das neue Blatt", "Neue Blüte", "Das Blatt Neue war da"):
+        _milestone(db, title=title)
+    users = UserService(ArangoUserRepository(db), departing_names=_names(db))
+    for name in ("Das Blatt Neue", "Malte"):
+        users.update_profile("other", UserProfileUpdate(display_name=name))
+    assert {item["title"] for item in _listed(db)} == {"Das neue Blatt", "Neue Blüte", None}
+
+
+def test_a_marking_that_stopped_goes_on_where_it_was(db, garden, monkeypatch) -> None:  # noqa: F811
+    """A large garden takes several steps, each kept; the person leaves after the last one."""
+    monkeypatch.setattr(person_text_repository, "BATCH", 2, raising=False)
+    _share(garden)
+    events = [_of_source(db, _milestone(db, title=f"Malte {number}"))["_key"] for number in range(5)]
+    steps: list[int] = []
+    execute = AQL.execute
+    fails = True
+
+    def counted(self, query, *args: Any, **kwargs: Any):
+        if "UPDATE" in query and "held_texts" in query and "plant_events" in query:
+            if fails and len(steps) == 2:
+                raise AQLQueryExecuteError.__new__(AQLQueryExecuteError)
+            steps.append(1)
+        return execute(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(AQL, "execute", counted)
+    with pytest.raises(AQLQueryExecuteError):
+        _tenants(db).leave_tenant(A, "other")
+    marked = [bool(db.collection(col.PLANT_EVENTS).get(key).get("held_texts")) for key in events]
+    assert marked.count(True) == 4 and db.collection(col.MEMBERSHIPS).get("m_other") is not None
+    fails = False
+    assert _tenants(db).leave_tenant(A, "other")
+    assert len(steps) == 3, "only the rest"
+    assert all(db.collection(col.PLANT_EVENTS).get(key)["held_texts"] == ["title"] for key in events)
 
 
 def test_a_name_in_any_language_of_the_species_counts(db, garden) -> None:  # noqa: F811
