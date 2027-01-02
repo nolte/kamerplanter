@@ -31,8 +31,17 @@ _READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
 #: Every named-graph edge that can end at a plant — derived, so a relation registered later goes with the plant (#2560).
 _PLANT_EDGES = edges_touching(col.PLANT_INSTANCES)
 _PLANT_DELETE_WRITE: tuple[str, ...] = tuple(
-    dict.fromkeys((col.PLANT_INSTANCES, col.PLANT_EVENTS, *PROFILE_WRITE, *(e for e, _ in _PLANT_EDGES)))
+    dict.fromkeys(
+        (col.PLANT_INSTANCES, col.PLANT_EVENTS, *PROFILE_WRITE, col.USER_PREFERENCES, *(e for e, _ in _PLANT_EDGES))
+    )
 )
+
+#: Nobody can be pointed to the profile of a plant that is gone (REQ-055 PS-UX-014). One row for each account.
+_FORGET_DISMISSED_HINTS = """
+FOR p IN @@preferences
+  FILTER HAS(p.profile_nudges_dismissed || {}, @key)
+  UPDATE p WITH {profile_nudges_dismissed: {[@key]: null}} IN @@preferences OPTIONS {keepNull: false}
+"""
 
 
 class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantInstanceRepository):
@@ -219,6 +228,7 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
                 bind_vars={"@events": col.PLANT_EVENTS, "key": key},
             )
             delete_profile_of(txn, key, now=now_utc())
+            txn.aql.execute(_FORGET_DISMISSED_HINTS, bind_vars={"@preferences": col.USER_PREFERENCES, "key": key})
             txn.collection(col.PLANT_INSTANCES).delete(key)
         return True
 

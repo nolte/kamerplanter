@@ -37,7 +37,8 @@ def test_the_profile_page_comes_from_the_backend_and_the_app_follows(where: str)
     body = " ".join(found["body"].split())
     # In this order: the second condition holds for every value.
     assert (
-        'if ($arg_app = "listed") { rewrite ^ /public-listed.html last; } '
+        'set $kp_profile_page "$arg_app$uri"; '
+        'if ($kp_profile_page ~ "^listed/p/[^~]*$") { rewrite ^ /public-listed.html last; } '
         "if ($arg_app) { rewrite ^ /public.html last; }"
     ) in body
     assert re.search(r"proxy_pass http://(kamerplanter-)?backend:8000;", body)

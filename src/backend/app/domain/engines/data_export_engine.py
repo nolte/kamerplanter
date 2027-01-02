@@ -484,6 +484,7 @@ class DataExportEngine:
                 "location_label",
                 "links",
                 "language",
+                "personality_preset",
                 "visibility",
                 "status",
                 "created_at",

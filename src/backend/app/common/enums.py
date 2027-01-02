@@ -2788,6 +2788,9 @@ class VisibilityRestriction(StrEnum):
     PUBLIC_PROFILES_DISABLED = "public_profiles_disabled"
     #: The level was chosen before the operator last turned public profiles on; choosing it again ends this.
     NOT_CONFIRMED = "not_confirmed"
+    #: Before there is a profile: a deleted one of this plant was blocked, and a new one starts blocked. A profile that
+    #: exists says it with its status instead.
+    OPERATOR_BLOCKED = "operator_blocked"
 
 
 class TextHint(StrEnum):

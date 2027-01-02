@@ -2264,7 +2264,9 @@ configMaps:
             # link preview would stay empty. `?app=listed` leads to the same page for search engines: it lacks
             # the line that keeps them away, and the backend names it only for a profile its garden opened to them.
             location ^~ /p/ {
-                if ($arg_app = "listed") {
+                # Never for an address with a secret part (`~`): $uri is decoded, so `%7E` is one too.
+                set $kp_profile_page "$arg_app$uri";
+                if ($kp_profile_page ~ "^listed/p/[^~]*$") {
                     rewrite ^ /public-listed.html last;
                 }
                 if ($arg_app) {

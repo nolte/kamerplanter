@@ -145,8 +145,18 @@ class PlantIdentityService:
         plant = self._own_plant(plant_key, tenant_key)
         row = self._unsaved(plant, {}, tenant_key=tenant_key, actor=actor)
         return ProfileStart(
-            display_name=row.identity.display_name or "", since=plant.planted_on, restriction=self._restriction(row)
+            display_name=row.identity.display_name or "",
+            since=plant.planted_on,
+            restriction=self._restriction_before(row),
         )
+
+    def can_be_shared(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> bool:
+        """Whether a profile this plant got now could be seen outside its garden."""
+        plant = self._own_plant(plant_key, tenant_key)
+        identity = PlantIdentity(
+            tenant_key=tenant_key, plant_instance_key=plant.key, public_slug=_UNSAVED, display_name=_UNSAVED
+        )
+        return self._restriction_before(self._before(plant, identity)) is None
 
     def preview_unsaved(
         self,
@@ -319,9 +329,15 @@ class PlantIdentityService:
     ) -> IdentityRow:
         """A profile as :meth:`create` would begin it, without an address or a place in the database."""
         base, _ = self._first_values(plant, values, tenant_key=tenant_key, actor=actor)
+        return self._before(plant, PlantIdentity.model_validate({**base, "_key": _UNSAVED, "public_slug": _UNSAVED}))
+
+    def _before(self, plant: PlantInstance, identity: PlantIdentity) -> IdentityRow:
+        """``identity`` as it would be stored: with its species, and blocked when the platform blocks the plant."""
+        tenant_key = identity.tenant_key
         species = readable_species(self._species, plant.species_key, tenant_key) if plant.species_key else None
+        is_blocked = self._repo.is_plant_blocked(plant.key or "", tenant_key=tenant_key)
         return IdentityRow(
-            PlantIdentity.model_validate({**base, "_key": _UNSAVED, "public_slug": _UNSAVED}),
+            PlantIdentityEngine.created(identity, plant_blocked=is_blocked).identity,
             scientific_name=species.scientific_name if species else None,
             other_names=(*species.common_names, *species.synonyms) if species else (),
             plant_removed=plant.removed_on is not None,
@@ -586,6 +602,12 @@ class PlantIdentityService:
             return restriction
         is_confirmed = PlantIdentityEngine.confirmed_level(row.identity, self._period) == row.identity.visibility
         return None if is_confirmed else VisibilityRestriction.NOT_CONFIRMED
+
+    def _restriction_before(self, row: IdentityRow) -> VisibilityRestriction | None:
+        """:meth:`_restriction` of a profile that does not exist yet: nobody can read its status."""
+        if row.identity.status == IdentityStatus.SUSPENDED:
+            return VisibilityRestriction.OPERATOR_BLOCKED
+        return self._restriction(row)
 
     def _refuse_restricted(self, row: IdentityRow) -> None:
         match self._restriction(row):

@@ -1069,6 +1069,7 @@ def get_plant_profile_nudge_service() -> PlantProfileNudgeService:
         get_plant_repo(),
         ArangoPlantEventRepository(get_db()),
         get_user_preference_service(),
+        get_plant_identity_service(),
     )
 
 

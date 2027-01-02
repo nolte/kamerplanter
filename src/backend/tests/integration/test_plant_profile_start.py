@@ -20,7 +20,7 @@ from app.main import app
 from tests.support.arango_integration import run_database_name
 from tests.support.plant_identity_http import PERSON, Garden
 from tests.support.plant_identity_pictures import Pictures
-from tests.support.plant_identity_world import A, B, lay_out, put
+from tests.support.plant_identity_world import A, B, lay_out, put, service_over
 from tests.support.seed_boot import create_database
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -77,6 +77,7 @@ def _member(
         ArangoPlantInstanceRepository(db),
         ArangoPlantEventRepository(db),
         UserPreferenceService(db),
+        service_over(db, **service),
     )
     return garden
 
@@ -131,6 +132,27 @@ def test_the_start_says_what_a_profile_will_say(db, plant, public, restriction) 
     garden = _member(db, known={}, public=public)
     assert _start(garden, plant)["visibility_restriction"] == restriction
     assert garden.call("POST", plant).json()["visibility_restriction"] == restriction
+
+
+def _leave_a_block(db, garden: Garden, plant: str = "p1") -> None:
+    """The operator blocked the profile, and the garden deleted it."""
+    slug = garden.call("POST", plant).json()["public_slug"]
+    db.collection(col.PLANT_IDENTITIES).update_match(
+        {"plant_instance_key": plant}, {"status": "suspended", "status_reason": "operator"}
+    )
+    assert garden.call("DELETE", plant, confirm_slug=slug).status_code == 204
+
+
+def test_a_block_left_by_a_deleted_profile_is_said_before_there_is_a_new_one(db) -> None:
+    garden = _member(db, known={}, public=True)
+    _leave_a_block(db, garden)
+    for _ in range(2):  # asking lifts nothing
+        assert _start(garden)["visibility_restriction"] == "operator_blocked"
+        preview = _preview(garden, "visibility=unlisted&display_name=Mona").json()
+        assert (preview["profile"], preview["hidden_because"]) == (None, "suspended")
+    assert _start(garden, "p2")["visibility_restriction"] is None
+    created = garden.call("POST", "p1").json()
+    assert (created["status"], created["visibility_restriction"]) == ("suspended", None)
 
 
 def test_a_synonym_restricts_before_the_profile_exists_too(db) -> None:
@@ -207,7 +229,7 @@ def _with_watering(db, plant: str = "p1") -> None:
 
 @pytest.mark.parametrize("happened", [_with_photo, _with_watering], ids=["photo", "watering"])
 def test_the_first_photo_or_watering_brings_the_hint_until_there_is_a_profile(db, happened) -> None:
-    garden = _member(db)
+    garden = _member(db, public=True)
     _event(db, "p1", "pruned")
     assert not _due(garden)
     happened(db)
@@ -216,13 +238,39 @@ def test_the_first_photo_or_watering_brings_the_hint_until_there_is_a_profile(db
     assert not _due(garden)
 
 
+@pytest.mark.parametrize("plant", ["p1", "c1"])
+def test_no_hint_while_nobody_else_could_see_the_profile(db, plant) -> None:
+    """ "... and share it with friends" would promise what the next step refuses."""
+    _with_photo(db, plant)
+    assert not _due(_member(db, public=False), plant)
+    assert _due(_member(db, public=True), plant) == (plant == "p1")
+
+
+def test_no_hint_for_a_plant_the_operator_blocks(db) -> None:
+    garden = _member(db, public=True)
+    _with_photo(db)
+    _leave_a_block(db, garden)
+    assert not _due(garden)
+
+
+def test_with_the_plant_goes_what_was_said_about_its_hint(db) -> None:
+    for user in (PERSON, PERSON.model_copy(update={"key": "other"})):
+        garden = _member(db, user=user)
+        for plant in ("p1", "p2"):
+            assert garden.call("POST", plant, "/nudge/dismiss").status_code == 204
+    UserPreferenceService(db).update_preferences("bystander", {"high_contrast": True})
+    assert ArangoPlantInstanceRepository(db).delete("p1")
+    kept = {row["user_key"]: row.get("profile_nudges_dismissed", {}) for row in db.collection(col.USER_PREFERENCES)}
+    assert {user: list(plants) for user, plants in kept.items()} == {"me": ["p2"], "other": ["p2"], "bystander": []}
+
+
 def test_a_dismissed_hint_is_gone_for_this_person_and_this_plant_only(db) -> None:
     for plant in ("p1", "p2", "p3"):
         _with_photo(db, plant)
-    me, other = _member(db), _member(db, user=PERSON.model_copy(update={"key": "other"}))
+    me, other = _member(db, public=True), _member(db, public=True, user=PERSON.model_copy(update={"key": "other"}))
     assert me.call("POST", "p1", "/nudge/dismiss").status_code == 204
     assert me.call("POST", "p2", "/nudge/dismiss").status_code == 204
-    again = _member(db)  # another device: nothing but the account is the same
+    again = _member(db, public=True)  # another device: nothing but the account is the same
     assert [_due(again, plant) for plant in ("p1", "p2", "p3")] == [False, False, True]
     assert [_due(other, plant) for plant in ("p1", "p2", "p3")] == [True, True, True]
 
@@ -230,7 +278,7 @@ def test_a_dismissed_hint_is_gone_for_this_person_and_this_plant_only(db) -> Non
 def test_dismissing_keeps_the_other_settings(db) -> None:
     preferences = UserPreferenceService(db)
     preferences.update_preferences("me", {"experience_level": "expert"})
-    _member(db).call("POST", "p1", "/nudge/dismiss")
+    _member(db, public=True).call("POST", "p1", "/nudge/dismiss")
     preferences.update_preferences("me", {"high_contrast": True})
     kept = preferences.get_preferences("me")
     assert (kept.experience_level, kept.high_contrast, list(kept.profile_nudges_dismissed)) == ("expert", True, ["p1"])
@@ -238,7 +286,7 @@ def test_dismissing_keeps_the_other_settings(db) -> None:
 
 def test_no_hint_for_a_plant_that_left_or_of_another_garden(db) -> None:
     _with_photo(db)
-    garden, stranger = _member(db), _member(db, B)
+    garden, stranger = _member(db, public=True), _member(db, B, public=True)
     assert stranger.call("GET", "p1", "/nudge").status_code == 404
     assert stranger.call("POST", "p1", "/nudge/dismiss").status_code == 404
     assert db.collection(col.USER_PREFERENCES).count() == 0
@@ -252,7 +300,7 @@ def test_only_who_may_create_a_profile_dismisses_the_hint(db) -> None:
 
 
 def test_a_key_of_one_garden_changes_nothing_at_the_account(db) -> None:
-    scoped = _member(db, user=PERSON.with_api_key_tenant_scope(A))
+    scoped = _member(db, public=True, user=PERSON.with_api_key_tenant_scope(A))
     assert scoped.call("POST", "p1", "/nudge/dismiss").status_code == 403
     assert db.collection(col.USER_PREFERENCES).count() == 0
 

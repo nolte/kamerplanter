@@ -219,7 +219,8 @@ class IdentityStartResponse(BaseModel):
     photo_count: int | None = Field(description="Photos the garden has of the plant. `null`: could not be counted now.")
     watering_count: int | None = Field(description="How often it was watered. `null`: could not be counted now.")
     visibility_restriction: VisibilityRestriction | None = Field(
-        description="Why the profile could not be seen outside its garden. `null`: nothing stands in the way."
+        description="Why the profile could not be seen outside its garden. `operator_blocked`: a deleted profile of "
+        "this plant was blocked, and a new one starts blocked. `null`: nothing stands in the way."
     )
 
 

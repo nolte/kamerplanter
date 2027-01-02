@@ -82,6 +82,13 @@ class IPlantIdentityRepository(ABC):
         """Whether a profile or tombstone of any garden has this key; for the operator's confirmation."""
 
     @abstractmethod
+    def is_plant_blocked(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> bool:
+        """Whether a deleted profile of this plant left the platform's block (PS-PI-017).
+
+        The next one starts blocked then.
+        """
+
+    @abstractmethod
     def list_blocked(self, *, offset: int, limit: int) -> list[PlantIdentity]:
         """What the operator blocks, latest first: profiles, and what is left of deleted ones (PS-PI-017)."""
 
