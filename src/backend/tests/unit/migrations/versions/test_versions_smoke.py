@@ -221,6 +221,11 @@ class _NoopCollection:
                 {"type": "persistent", "fields": list(fields), "unique": unique, "sparse": sparse}
                 for fields, unique, sparse in (*col.PLANT_IDENTITY_INDEXES, *col.SOCIAL_AUDIT_INDEXES)
             ),
+            # v0127 (F-46): so are those of the linked accounts.
+            *(
+                {"type": "persistent", "fields": list(fields), "unique": unique, "sparse": sparse}
+                for fields, unique, sparse in (*col.SOCIAL_PROVIDER_APP_INDEXES, *col.SOCIAL_CONNECTION_INDEXES)
+            ),
         ]
 
     def add_persistent_index(self, *args, **kwargs):  # pragma: no cover - never reached on bootstrapped db
@@ -294,7 +299,8 @@ class _NoopDb:
         return True
 
     def delete_collection(self, name: str) -> bool:
-        # v0125 (F-39): its down removes the two collections it created, here empty; v0126 (F-42) the one it created.
+        # v0125 (F-39): its down removes the two collections it created, here empty; v0126 (F-42) the one it created;
+        # v0127 (F-46) its two, here empty.
         return True
 
     def has_graph(self, name: str) -> bool:
@@ -341,9 +347,10 @@ class TestVersionSmoke:
     #: none; v0120 (#3468) removes the ``descended_from`` edges it marked; v0121 (#3456)
     #: puts back the toxicity values it kept on the row; v0122 (F-26) removes the events told afterwards;
     #: v0123 (F-61) empties the tenant of the plan steps it marked; v0124 (F-55) removes its two computed fields;
-    #: v0125 (F-39) removes its two collections while they are empty; v0126 (F-42) removes its collection.
+    #: v0125 (F-39) removes its two collections while they are empty; v0126 (F-42) removes its collection;
+    #: v0127 (F-46) removes its two while they are empty.
     _REVERSIBLE_BESIDES_BASELINE = frozenset(
-        {"0104", "0110", "0111", "0112", "0118", "0119", "0120", "0121", "0122", "0123", "0124", "0125", "0126"}
+        {"0104", "0110", "0111", "0112", "0118", "0119", "0120", "0121", "0122", "0123", "0124", "0125", "0126", "0127"}
     )
 
     def test_baseline_and_the_declared_marker_migrations_are_the_only_reversible(self):

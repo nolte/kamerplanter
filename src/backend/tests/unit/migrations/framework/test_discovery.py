@@ -162,7 +162,8 @@ class TestLoadMigrations:
         # the toxicity values it kept on the row (#3456). v0122 removes the plant events marked as told after the fact.
         # v0123 empties the tenant of the plan steps it marked (#3393). v0124 removes the two computed fields and the
         # index only it and the start write (F-55). v0125 removes its two collections while they are empty (F-39),
-        # v0126 its collection of locked addresses, which no garden's data is in (F-42).
+        # v0126 its collection of locked addresses, which no garden's data is in (F-42), v0127 its two while they are
+        # empty (F-46).
         assert migrations[0].reversible is True
         assert {m.version for m in migrations[1:] if m.reversible} == {
             "0104",
@@ -178,6 +179,7 @@ class TestLoadMigrations:
             "0124",
             "0125",
             "0126",
+            "0127",
         }
 
 

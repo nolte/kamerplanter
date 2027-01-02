@@ -192,6 +192,8 @@ class TenantErasureEngine:
         # log is the garden's own (who changed a profile), not proof of access; R-31 clears it sooner otherwise.
         _delete("plant_identities"),
         _delete("social_audit_events"),
+        # F-46: the linked accounts. ``TenantService`` withdraws the permissions at the service first.
+        _delete("social_connections"),
         _delete("planting_runs"),
         _delete("planting_run_entries"),
         _delete("succession_plans"),
@@ -355,6 +357,8 @@ class TenantErasureEngine:
         "reference_image_jobs": _CATALOGUE + " (species reference-image fetch jobs)",
         # Platform.
         "oidc_provider_configs": _PLATFORM,
+        "social_provider_apps": _PLATFORM
+        + " (REQ-055 PS-MAS-012: how this installation identifies itself at a server; shared by all gardens)",
         "system_settings": _PLATFORM,
         "plans": _PLATFORM + " (REQ-056 plan catalogue; a tenant points at a plan, no plan names a tenant)",
         "schema_migrations": _PLATFORM,

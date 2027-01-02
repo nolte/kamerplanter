@@ -652,6 +652,26 @@ def _judge_inventree_addresses(
             )
 
 
+def resolved_addresses(host: str) -> list[ipaddress._BaseAddress]:
+    """Every address of *host* as of now; ``OSError`` when it has none."""
+    return _resolved_addresses(host)
+
+
+def _judge_social_addresses(host: str, addresses: Sequence[ipaddress._BaseAddress], *, allow_private: bool) -> None:
+    """The address rule of the servers of linked accounts (REQ-055 PS-MAS-010), for one resolver answer.
+
+    The same classes as for InvenTree. Neither name nor address is logged: a server somebody runs for themselves names
+    that person.
+    """
+    for address in map(_unwrap_embedded_ipv4, addresses):
+        never = _is_metadata_or_link_local(address) or any(
+            address in network for network in _APPRISE_EXTRA_BLOCKED_NETWORKS
+        )
+        if never or (_is_internal_address(address) and not allow_private):
+            logger.warning("social_instance_address_refused", reason="reserved" if never else "private")
+            raise ValidationError("The server has an address that is not allowed.")
+
+
 # ── Pinned connections (#2249) ──────────────────────────────────────
 #
 # Every validator above resolves the host and judges the answer — and then the
@@ -692,6 +712,11 @@ def ha_address_policy(*, allow_private: bool, field: str = "ha_url") -> AddressP
 def inventree_address_policy(*, allow_private: bool, field: str = "base_url") -> AddressPolicy:
     """The InvenTree address rule (:func:`validate_inventree_url`) as a connect-time policy."""
     return partial(_judge_inventree_addresses, allow_private=allow_private, field=field)
+
+
+def social_address_policy(*, allow_private: bool) -> AddressPolicy:
+    """The address rule of the servers of linked accounts as a connect-time policy (REQ-055 PS-SEC-005)."""
+    return partial(_judge_social_addresses, allow_private=allow_private)
 
 
 def _pinned_addresses(host: str, policy: AddressPolicy) -> list[str]:

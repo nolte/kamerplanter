@@ -208,6 +208,7 @@ class PrivacyService:
         attachment_repo: IAttachmentRepository | None = None,
         membership_repo: IMembershipRepository | None = None,
         departing_names: DepartingNameService | None = None,
+        end_social_connections: Callable[[str], None] | None = None,
         reference_index_store: IReferenceIndexStore | None = None,
         pest_image_repo: IPestImageRepository | None = None,
         pest_prototype_store: IPestPrototypeStore | None = None,
@@ -249,6 +250,8 @@ class PrivacyService:
         self._attachment_repo = attachment_repo
         self._membership_repo = membership_repo
         self._departing_names = departing_names
+        #: REQ-055 PS-PRI-052 — destroys the permission of every account the subject linked, and tells the service.
+        self._end_social_connections = end_social_connections
         self._reference_index_store = reference_index_store
         # REQ-010 — pest-image link documents are an ArangoDB collection outside
         # the object-storage sweep; their bytes are hard-deleted by the
@@ -3187,6 +3190,10 @@ class PrivacyService:
         # public profiles; the mark says nothing about whom. A failure is raised, so the erasure is tried again.
         if self._departing_names is not None:
             await asyncio.to_thread(self._departing_names.withhold_everywhere, user_key)
+        # The plan deletes the rows; only what is read before can be withdrawn at the service. No failure of a service
+        # comes up here, one of the database does and is tried again.
+        if self._end_social_connections is not None:
+            await asyncio.to_thread(self._end_social_connections, user_key)
         report.arango = await asyncio.to_thread(self._erasure_executor.run_erasure_plan, plan, tombstone=tombstone)
         report.storage_objects_released = await self._release_unheld_objects(user_key, hard_deleted_objects)
 

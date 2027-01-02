@@ -127,6 +127,12 @@ _APPRISE_HOST_URL = re.compile(
     + "|".join(sorted(map(re.escape, _APPRISE_HOST_FIRST_SCHEMES)))
     + r")://([^\s/?#'\"\\]{1,255})([/?#][^\s'\"\\]{0,512})?"
 )
+#: The permission of an account at another service and the secret of an application there (REQ-055 PS-SEC-002), as
+#: a request header, a form body, JSON and a Python ``repr`` spell them; the backslash is a quote inside JSON.
+_BEARER_TOKEN = re.compile(r"\b(bearer[ \t]{1,8})[A-Za-z0-9._~+/=-]{1,4096}", re.IGNORECASE)
+_NAMED_SECRET = re.compile(
+    r"((?:access_token|refresh_token|client_secret)(?:\\?[\"'])?\s{0,8}[=:]\s{0,8}(?:\\?[\"'])?)[^\s\"'\\&,;{}()]{1,4096}"
+)
 _HEX_RUN = re.compile(r"[0-9A-Fa-f]+")
 #: A tenant key inside free text (#2020), in the two spellings the app writes it:
 #: an erasure record key ``ter_<tenant_key>`` (the tenant-erasure task returns
@@ -314,6 +320,8 @@ def _mask_text(text: str) -> str:
     text = _mask_url_tails(text)
     for pattern in _BARE_TARGET_QUERIES:
         text = pattern.sub(r"\1?<redacted>", text)
+    for pattern in (_BEARER_TOKEN, _NAMED_SECRET):
+        text = pattern.sub(r"\1[REDACTED]", text)
     return _mask_emails(text)
 
 

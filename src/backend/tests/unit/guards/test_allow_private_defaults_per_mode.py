@@ -25,6 +25,8 @@ DECIDED: dict[str, dict[str, bool]] = {
     "inventree_allow_private_endpoint": {"full": False, "light": False},
     "ha_allow_private_endpoint": {"full": False, "light": False},
     "storage_s3_allow_private_endpoint": {"full": False, "light": False},
+    # F-46: a server of the own network is the operator's decision, and light mode has no linked accounts.
+    "social_allow_private_instances": {"full": False, "light": False},
     # User-typed targets; light mode is one user with a LAN Gotify/ntfy (REQ-030 §3.6).
     "apprise_allow_private_targets": {"full": False, "light": True},
 }
@@ -38,7 +40,7 @@ def _switches() -> set[str]:
 
 def test_every_allow_private_switch_is_decided():
     assert _switches() == set(DECIDED), "decide the default per mode for each allow_private setting"
-    assert len(DECIDED) == 4
+    assert len(DECIDED) == 5
 
 
 @pytest.mark.parametrize("mode", ["full", "light"])

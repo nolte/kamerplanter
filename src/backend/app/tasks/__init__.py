@@ -20,6 +20,7 @@ from celery.signals import (
 from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.log_privacy import loggable_path, redact_text_in_flight
 from app.common.request_context import TELEMETRY_KEYS, current_request
+from app.common.social_key_gate import refuse_linked_accounts_without_a_key
 from app.config.constants import (
     DEFAULT_ARANGODB_PASSWORD,
     DEFAULT_JWT_SECRET_KEY,
@@ -269,6 +270,11 @@ def _refuse_worker_start_without_a_usable_fernet_key(**_kwargs: object) -> None:
     )
 
 
+def _refuse_worker_start_with_linked_accounts_and_no_key(**_kwargs: object) -> None:
+    """Like the API, also with ``ALLOW_INSECURE_DEFAULTS`` (REQ-055 PS-NFR-011)."""
+    refuse_linked_accounts_without_a_key()
+
+
 def _refuse_worker_start_without_database_access(**_kwargs: object) -> None:
     """Stop the worker when it cannot open ArangoDB, before it consumes anything (#2154).
 
@@ -416,6 +422,7 @@ celeryd_init.connect(_refuse_worker_start_without_tombstone_salt, weak=False)
 celeryd_init.connect(_refuse_worker_start_without_log_pseudonym_salt, weak=False)
 # The key gate likewise: beat stores no secret (#1859).
 celeryd_init.connect(_refuse_worker_start_without_a_usable_fernet_key, weak=False)
+celeryd_init.connect(_refuse_worker_start_with_linked_accounts_and_no_key, weak=False)
 # #2154 — the database gate after the configuration gates (they are instant and
 # their message is the more useful one); readiness follows the consumer.
 celeryd_init.connect(_refuse_worker_start_without_database_access, weak=False)
@@ -714,6 +721,11 @@ celery_app.conf.update(
         "retention-purge-social-audit-events-daily": {
             "task": "retention.purge_social_audit_events",
             "schedule": crontab(hour=5, minute=45),  # 05:45 UTC daily
+        },
+        # NFR-011 R-30 (F-46): linked accounts 30 days after their end, and secrets under the newest key.
+        "retention-purge-social-connections-daily": {
+            "task": "retention.purge_social_connections",
+            "schedule": crontab(hour=5, minute=55),  # 05:55 UTC daily
         },
         # NFR-011 R-66 (F-45): looks at plant profiles by day become one sum.
         "retention-fold-profile-views-daily": {

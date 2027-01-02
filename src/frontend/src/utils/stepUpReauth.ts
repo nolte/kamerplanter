@@ -59,6 +59,8 @@ const STEP_UP_ACTION_SET: Readonly<Record<StepUpAction, true>> = {
   light_mode_takeover: true,
   plant_identity_moderation: true,
   plant_identity_deletion: true,
+  social_connection_create: true,
+  social_connection_disconnect: true,
 };
 
 /**
@@ -91,6 +93,8 @@ const TARGETED_STEP_UP_ACTIONS: Readonly<Record<StepUpAction, boolean>> = {
   light_mode_takeover: true,
   plant_identity_moderation: true,
   plant_identity_deletion: true,
+  social_connection_create: true,
+  social_connection_disconnect: true,
 };
 
 export function isTargetedStepUpAction(action: StepUpAction): boolean {

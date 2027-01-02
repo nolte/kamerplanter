@@ -6027,7 +6027,11 @@ export type StepUpAction =
   // REQ-055 PS-SEC-014 (F-42) — a platform admin blocking or releasing a plant profile (bound to its key).
   | 'plant_identity_moderation'
   // REQ-055 F-43 — deleting a plant's profile (bound to the profile's key).
-  | 'plant_identity_deletion';
+  | 'plant_identity_deletion'
+  // REQ-055 PS-SEC-014 (F-46) — linking an account for the whole garden (bound to the tenant's key) and
+  // disconnecting one (bound to the connection's key).
+  | 'social_connection_create'
+  | 'social_connection_disconnect';
 
 /**
  * The step-up a credential change carries in its body (#1847, #1857, REQ-023

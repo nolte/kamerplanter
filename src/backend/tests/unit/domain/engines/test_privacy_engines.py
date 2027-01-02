@@ -57,6 +57,7 @@ from app.domain.models.propagation import RootingProtocol
 from app.domain.models.security_audit import SecurityAuditEntry
 from app.domain.models.sensor import Sensor
 from app.domain.models.site import Location, Site, Slot
+from app.domain.models.social_connection import SocialConnection
 from app.domain.models.tank import MaintenanceLog, Tank, TankFillEvent, TankState
 from app.domain.models.task import Task, TaskComment
 from app.domain.models.tenant import Tenant
@@ -123,6 +124,7 @@ COLLECTION_MODELS: dict[str, type[BaseModel]] = {
     "plant_events": PlantEvent,
     "plant_identities": PlantIdentity,
     "social_audit_events": SocialAuditEvent,
+    "social_connections": SocialConnection,
     # #2135 (MT-039) — the subject's personal garden, disclosed whole (``personal_tenant_scope``).
     "sites": Site,
     "locations": Location,

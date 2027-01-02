@@ -949,6 +949,14 @@ class ErasureEngine:
             user_field="user_key",
         ),
         ErasureStep(
+            # REQ-055 PS-PRI-052 (F-46): the permission was given by this person and goes with the account, also one
+            # for a whole garden. ``PrivacyService`` withdraws it at the service first.
+            collection="social_connections",
+            kind="document",
+            executor="account_erasure",
+            user_field="created_by",
+        ),
+        ErasureStep(
             # REQ-015: the feed row holds the digest of the token the iCal endpoint
             # serves (``calendar_feed_repository.get_by_token_hash``, #2171);
             # removing the row is what makes the token stop serving.

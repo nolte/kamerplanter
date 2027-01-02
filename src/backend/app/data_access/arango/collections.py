@@ -353,6 +353,23 @@ SOCIAL_AUDIT_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
     (("occurred_at",), False, False),
 )
 
+#: REQ-055 §22.4 (F-46) - what Kamerplanter identifies itself with at a server of a foreign service. Of the operator,
+#: no garden's.
+SOCIAL_PROVIDER_APPS = "social_provider_apps"
+#: REQ-055 §22.5 (F-46) - the linked accounts of plants and gardens, each with its encrypted permission.
+SOCIAL_CONNECTIONS = "social_connections"
+SOCIAL_PROVIDER_APP_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
+    (("provider_key", "instance_domain", "app_version"), True, False),
+)
+#: A disconnected account gives ``identity_key`` up: the unique index binds the live ones only.
+SOCIAL_CONNECTION_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
+    (("identity_key", "provider_key"), True, True),
+    (("tenant_key", "scope", "provider_key"), False, False),
+    (("created_by",), False, False),
+    (("provider_app_key",), False, False),
+    (("status", "revoked_at"), False, False),
+)
+
 DOCUMENT_COLLECTIONS = [
     SPECIES,
     CULTIVARS,
@@ -526,6 +543,8 @@ DOCUMENT_COLLECTIONS = [
     PLANT_IDENTITIES,
     PLANT_ADDRESS_LOCKS,
     SOCIAL_AUDIT_EVENTS,
+    SOCIAL_PROVIDER_APPS,
+    SOCIAL_CONNECTIONS,
 ]
 
 # Edge collections
@@ -2437,6 +2456,16 @@ def ensure_plant_identity_indexes(db: StandardDatabase) -> None:
             db.collection(name).add_persistent_index(fields=list(fields), unique=unique, sparse=sparse)
 
 
+def ensure_social_connection_indexes(db: StandardDatabase) -> None:
+    """The indexes of the linked accounts (REQ-055 §22.4, §22.5); the start and v0127 share them."""
+    for name, indexes in (
+        (SOCIAL_PROVIDER_APPS, SOCIAL_PROVIDER_APP_INDEXES),
+        (SOCIAL_CONNECTIONS, SOCIAL_CONNECTION_INDEXES),
+    ):
+        for fields, unique, sparse in indexes:
+            db.collection(name).add_persistent_index(fields=list(fields), unique=unique, sparse=sparse)
+
+
 def ensure_unique_index_when_clean(collection: StandardCollection, fields: list[str], *, sparse: bool = False) -> bool:
     """Create a unique index on ``fields`` unless duplicates prevent it; ``True`` when present.
 
@@ -3110,6 +3139,7 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
             fields=[lookup_field], unique=False, sparse="[*]" not in lookup_field, in_background=True
         )
     ensure_plant_identity_indexes(db)
+    ensure_social_connection_indexes(db)
     care_events_col = db.collection(CARE_EVENTS)
     care_events_col.add_persistent_index(
         fields=CARE_EVENT_LOCATION_HISTORY_INDEX_FIELDS, unique=False, in_background=True

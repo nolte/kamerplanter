@@ -456,9 +456,13 @@ class TestTheRouteOperand:
 
         +3 (2027-01-02, F-45): ``GET …/identity/views``, ``…/year-review`` and ``…/before-after``. The interface calls
         them from the second half of F-45 on.
+
+        +6 (2027-01-02, F-46): ``GET /t/{slug}/social/providers``, ``…/connections`` and ``…/connections/{key}``,
+        ``POST …/connections/{key}/pause`` and ``…/resume``, ``POST …/social/{provider}/disconnect``. The interface
+        calls them from F-48 on.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 980
+        assert len(checker.collect_operations(app)) == 986
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

@@ -189,6 +189,10 @@ type StepUpAction = Literal[
     "plant_identity_deletion",
     # REQ-055 PS-SEC-014 (F-42) — a platform admin blocking a plant profile or lifting the block (the profile's key).
     "plant_identity_moderation",
+    # REQ-055 PS-SEC-014 (F-46) — a lead linking an account of the whole garden (bound to the garden's key).
+    "social_connection_create",
+    # REQ-055 PS-SEC-014 (F-46) — a lead disconnecting one (bound to the linked account's key).
+    "social_connection_disconnect",
 ]
 
 #: The acts that act on something other than the requester's own account (#1884).
@@ -212,7 +216,8 @@ type StepUpAction = Literal[
 #: rotation or a removal — and, since #2138, the tenant's key of ``tenant_export`` and
 #: ``archive:<first 32 hex of the upload's SHA-256>`` of ``tenant_import`` (the tenant does not exist
 #: yet; the archive is named by its content) — and the profile's key of ``plant_identity_deletion`` and
-#: ``plant_identity_moderation``.
+#: ``plant_identity_moderation`` — and the garden's key of ``social_connection_create`` and the linked account's of
+#: ``social_connection_disconnect``.
 #: Every other act acts on the requester's own account, which the digest already binds; it carries no target.
 TARGETED_ACTIONS: frozenset[str] = frozenset(
     {
@@ -234,6 +239,8 @@ TARGETED_ACTIONS: frozenset[str] = frozenset(
         "light_mode_takeover",
         "plant_identity_deletion",
         "plant_identity_moderation",
+        "social_connection_create",
+        "social_connection_disconnect",
     }
 )
 
@@ -298,6 +305,8 @@ CODE_PURPOSES: dict[str, str] = {
     "light_mode_takeover": "take over or decline the garden of the former light-mode installation",
     "plant_identity_deletion": "delete the profile of a plant in your garden (tenant)",
     "plant_identity_moderation": "block or release the profile of a plant as a platform administrator",
+    "social_connection_create": "link an account at another service to your whole garden (tenant)",
+    "social_connection_disconnect": "disconnect an account that is linked to your whole garden (tenant)",
 }
 
 #: Attempts per account across all addresses before the account-wide lock starts.

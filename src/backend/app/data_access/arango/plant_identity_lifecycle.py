@@ -17,12 +17,18 @@ from arango.database import StandardDatabase
 from app.common.enums import EventVisibility, IdentityStatus, IdentityStatusReason
 from app.data_access.arango import collections as col
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.social_connection_lifecycle import end_connections
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, PlantIdentity
 
 #: What a transaction that writes profiles, or removes plants, declares for writing on top of its own collections.
-PROFILE_WRITE: tuple[str, ...] = (col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS, col.PLANT_EVENTS)
+PROFILE_WRITE: tuple[str, ...] = (
+    col.PLANT_IDENTITIES,
+    col.SOCIAL_AUDIT_EVENTS,
+    col.PLANT_EVENTS,
+    col.SOCIAL_CONNECTIONS,
+)
 
 _OF_PLANTS = "FOR i IN @@identities FILTER i.plant_instance_key IN @plants RETURN i"
 
@@ -72,6 +78,8 @@ def store_change(
     if deleted:
         if stored.get("plant_instance_key") is not None:
             _take_back_releases(txn, stored["plant_instance_key"], tenant_key=identity.tenant_key, now=now)
+        # F-46: the permission for its account at a foreign service ends with it. The service is not told from here.
+        end_connections(txn, "identity_key", stored["_key"], now=now)
         written = identities.replace(document, check_rev=True, return_new=True)
     else:
         written = identities.update(document, check_rev=True, keep_none=False, merge=False, return_new=True)

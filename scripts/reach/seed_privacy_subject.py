@@ -42,6 +42,7 @@ random, so a row that no longer references the subject contains no trace of it.
 from __future__ import annotations
 
 import argparse
+import base64
 import importlib
 import inspect
 import json
@@ -108,6 +109,11 @@ def _unique_timestamp(key: str) -> str:
     return (datetime(2001, 1, 1, tzinfo=UTC) + timedelta(seconds=seconds)).isoformat()
 
 
+def _fernet_shaped(key: str) -> str:
+    """What ``is_fernet_token`` accepts, and no other row carries: version byte, time, and the row key as content."""
+    return base64.urlsafe_b64encode(b"\x80" + bytes(8) + key.encode().ljust(64, b"\0")).decode()
+
+
 DISTINCT_CONTENT: dict[str, Any] = {
     "notification_preferences": lambda key: {
         "channels": {"reach": {"enabled": False, "priority": 0, "config": {"seed": f"{MARKER_PREFIX}:{key}:config"}}}
@@ -127,6 +133,13 @@ DISTINCT_CONTENT: dict[str, Any] = {
         "plant_instance_key": f"reach-plant-{key}",
         "display_name": f"Reach profile {key}",
         "public_slug": f"reach-profile-{key}",
+    },
+    # Model validators: a live connection of a plant (the first value of ``scope`` and of ``status``) names its profile
+    # and holds its permission as a Fernet token (F-46). No key opens this one; an erasure destroys it all the same.
+    "social_connections": lambda key: {
+        "provider_key": f"reach-{key}"[:40],
+        "identity_key": f"reach-profile-{key}",
+        "access_token_encrypted": _fernet_shaped(key),
     },
 }
 

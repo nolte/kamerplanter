@@ -66,6 +66,9 @@ DECLARED: dict[tuple[str, tuple[str, ...]], str] = {
     (col.PLANT_IDENTITIES, ("plant_instance_key",)): (
         "one profile for each plant; a plant belongs to one garden and the service checks it before the write"
     ),
+    (col.SOCIAL_CONNECTIONS, ("identity_key", "provider_key")): (
+        "identity_key names one plant profile of one garden, so the pair is tenant-scoped by its first field (F-46)"
+    ),
     (col.INVITATIONS, ("token_hash",)): (
         "hash of a secret invitation token; the accept link carries only the token and is "
         "resolved before any tenant is known"

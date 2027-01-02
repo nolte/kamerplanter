@@ -60,6 +60,7 @@ ANY_COLLECTION = {
         "tenant import: every document gets the garden's tenant_key or a parent of the garden, so it has no identity; "
         "test_an_archive_carries_neither_field keeps a stored one out"
     ),
+    "data_access/arango/social_connection_repository.py::replace_secret": "the ciphertext of a linked account only",
     "data_access/arango/tenant_repository.py::_insert_in": "tenant, membership and invitation documents",
     "migrations/support/null_tenant_keys.py::normalise_null_tenant_keys": (
         "activities and workflow templates; null and empty mean the same owner"

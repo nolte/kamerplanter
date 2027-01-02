@@ -956,7 +956,30 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         via="_identity_exists",
         check="_require_platform_admin",
     ),
+    ("ArangoSocialConnectionRepository", "garden_of"): Exclusion(
+        "verified",
+        "the garden of the linked account a step-up names (F-46): refused with the 404 of an unknown one unless the "
+        "requester is an active member there",
+        witness="app.domain.services.step_up_targets::StepUpTargetAuthorizer.authorize",
+        via="_garden_account_tenant",
+        check="_require_lead",
+    ),
+    ("ArangoSocialConnectionRepository", "end_all_of_user"): Exclusion(
+        "account", "the accounts this person linked, in every garden, before the person's own account is erased (F-46)"
+    ),
     # ── system ─────────────────────────────────────────────────────────────
+    ("ArangoSocialConnectionRepository", "settle_leftovers"): Exclusion(
+        "system", "the nightly task of linked accounts: those whose profile, garden or person is gone (F-46)"
+    ),
+    ("ArangoSocialConnectionRepository", "purge_ended"): Exclusion(
+        "system", "the same nightly task: ended connections after their period (NFR-011 R-30)"
+    ),
+    ("ArangoSocialConnectionRepository", "drop_unused_apps"): Exclusion(
+        "system", "the same nightly task: registrations of the installation that no connection needs any more"
+    ),
+    ("ArangoSocialConnectionRepository", "replace_secret"): Exclusion(
+        "system", "the same nightly task: a secret encrypted again with the newest key, after a change of the key"
+    ),
     ("ArangoPlantIdentityRepository", "purge_addresses"): Exclusion(
         "system", "the installation-wide retention task of the profiles' addresses (NFR-011 R-28, R-35; F-39)"
     ),

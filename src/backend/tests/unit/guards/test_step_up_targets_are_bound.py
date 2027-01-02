@@ -41,7 +41,8 @@ _ENTRIES = {"verify", "issue_code", "admit_reauth", "issue_reauth_token"}
 #: 16 since #2032 (``admin_change_membership_role``, ``change_member_role``, ``remove_member``);
 #: 17 since #2106 (``admin_add_membership``).
 EXPECTED_CALL_SITES = (
-    25  # +1 plant_identity_deletion (F-39: PlantIdentityService.delete, bound to the profile);
+    27  # +2 social_connection_create and _disconnect (F-46: SocialConnectionService, bound to garden and connection);
+    # +1 plant_identity_deletion (F-39: PlantIdentityService.delete, bound to the profile);
     # +1 plant_identity_moderation (F-42: PlantProfileModerationService, block and release, bound to the profile);
     # +1 light_mode_takeover (#1855 SEC-003: ModeSwitchService.decide_takeover, bound to the light-mode tenant);
     # +1 tenant_erasure_cancel (#2123); +3 service_account_change (#2137: create, rotate, remove);
@@ -158,6 +159,9 @@ CONDITIONAL_STEP_UPS = {
     "domain/services/plant_identity_service.py::delete": "self._sign_in_required",
     # Where nobody signs in there is no sign-in to confirm; the operator confirms the act in the dialog (REQ-055 §9.5).
     "domain/services/plant_profile_moderation_service.py::_act": "self._sign_in_required",
+    # PS-SEC-014: the account of a single plant needs no step-up, that of the whole garden does.
+    "domain/services/social_connection_service.py::authorize_link": "scope == SocialConnectionScope.TENANT",
+    "domain/services/social_connection_service.py::disconnect": "connection.scope == SocialConnectionScope.TENANT",
 }
 #: The ones that do so because of the mode.
 ASK_FOR_THE_MODE = {
