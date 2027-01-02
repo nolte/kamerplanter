@@ -446,9 +446,12 @@ class TestTheRouteOperand:
 
         +2 (2027-01-01, F-42): ``GET /public/plants/{address}/{more}`` and ``/public/media/{opaque}/{more}`` refuse an
         address with more behind it, which the framework would redirect. Nobody is meant to call them.
+
+        +3 (2027-01-02, F-43): ``GET …/identity/start``, ``GET …/identity/nudge`` and ``POST …/identity/nudge/dismiss``,
+        all called by the tab "Profil" and the hint to it.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 967
+        assert len(checker.collect_operations(app)) == 970
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

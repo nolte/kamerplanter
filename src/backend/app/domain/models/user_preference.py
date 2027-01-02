@@ -6,6 +6,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.common.enums import ExperienceLevel, ModuleVisibilityState
+from app.common.types import PlantInstanceKey
 
 CORE_MODULE_KEYS: frozenset[str] = frozenset({"dashboard", "plants", "locations", "settings", "onboarding"})
 
@@ -106,6 +107,9 @@ class UserPreference(BaseModel):
             "frontend renders the experience-level default (not materialized)."
         ),
     )
+    #: REQ-055 PS-UX-014 — the plants for which this person does not want to be pointed to the profile again, and since
+    #: when. At the account, so that it holds on every device.
+    profile_nudges_dismissed: dict[PlantInstanceKey, datetime] = Field(default_factory=dict)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

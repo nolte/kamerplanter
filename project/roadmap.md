@@ -558,7 +558,7 @@ Feld `regulatory_class` an der Art — Folgeschritt; die Cannabis-Sperre greift
 - [x] F-39 — Pflanzenprofil anlegen und verwalten (`plant-identity`) — Sprint 14, PR #3499
 - [x] F-40 — Öffentliche Projektion aus Positivliste (`public-projection-engine`) — Sprint 14, PR #3500
 - [x] F-41 — Öffentliche Bilder ohne Aufnahmedaten (`public-media-delivery`) — Sprint 14, PR #3508
-- [ ] F-42 — Öffentliches Profil unter /p/{slug} (`public-plant-profile`) — Sprint 14
+- [x] F-42 — Öffentliches Profil unter /p/{slug} (`public-plant-profile`) — Sprint 14, PR #3512
 - [ ] F-43 — Tab „Profil“ und Profil in drei Schritten (`plant-profile-tab`) — Sprint 14
 - [ ] F-44 — Was auf dem Profil erscheint (`profile-event-visibility`) — Sprint 15
 - [ ] F-45 — Profil-Extras: Foto zum Profil, Aufrufe, Jahresrückblick, Vorher/Nachher (`profile-extras`) — Sprint 15

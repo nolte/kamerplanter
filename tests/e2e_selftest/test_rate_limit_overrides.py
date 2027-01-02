@@ -43,17 +43,18 @@ _API_ROOT = _ROOT / "src" / "backend" / "app" / "api" / "v1"
 #: the refresh budget until the suite grew past it.
 _LEFT_AT_PRODUCTION: dict[str, str] = {
     "rate_limit_identity_slug_suggestions": (
-        "REQ-055 F-39: no page asks for proposed addresses until F-43, so no E2E test reaches the route; the "
-        "budget is counted per account, not per address."
+        "REQ-055 F-39: no page asks for proposed addresses; the address dialog of F-43 shows the three that come with "
+        "the answer 'taken'. The budget is counted per account, not per address."
     ),
     "rate_limit_identity_changes": (
-        "REQ-055 F-40: no page creates or changes a plant profile until F-43. The cases of the public page "
-        "(test_req055_public_profile.py, F-42) arrange theirs through the API: two or three calls for each of four "
-        "profiles in a run, against 120 an hour and account."
+        "REQ-055 F-40: 120 an hour and account. One run creates or changes a profile about 40 times: two to five calls "
+        "for each of twelve profiles in test_req055_plant_profile.py (F-43) and two or three for each of four in "
+        "test_req055_public_profile.py (F-42). That leaves room for every case to run again."
     ),
     "rate_limit_identity_slug_taken": (
-        "REQ-055 F-39: counts only the answer 'address taken' and profiles without a wished address, per account. The "
-        "cases of test_req055_public_profile.py name a fresh address each."
+        "REQ-055 F-39: 30 an hour and account, for the answer 'address taken' and for profiles without a wished "
+        "address. In one run of test_req055_plant_profile.py that is four profiles made in the tab and two taken "
+        "addresses; every other profile names a fresh address."
     ),
     "rate_limit_profile_report_slug": (
         "REQ-055 F-42: 20 reports a day about one address. TC-055-046 reports a profile of its own once per run."
@@ -144,7 +145,8 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
     ),
     "rate_limit_timeline_backfill_requests": (
         "The per-account bound of the same route, previews included (F-26). A preview follows a deliberate click, "
-        "never opening the tab, so page opens of the suite do not reach it."
+        "never opening the tab, so page opens of the suite do not reach it. What the tab 'Profil' asks for a plant "
+        "without a profile (F-43) counts here too: six times in a run of test_req055_plant_profile.py, 30 a minute."
     ),
     "rate_limit_notification_test": (
         "Reachable only by an explicit click on the notification-settings tab — one "

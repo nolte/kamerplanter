@@ -1096,6 +1096,7 @@ controllers:
               SENTRY_ENVIRONMENT: "${SENTRY_ENVIRONMENT:-}",
               SENTRY_RELEASE: "${SENTRY_RELEASE:-}",
               SENTRY_SAMPLE_RATE: "${SENTRY_SAMPLE_RATE:-}",
+              SOCIAL_NUDGE_ENABLED: "${SOCIAL_NUDGE_ENABLED:-true}",
               PWA_CACHING_ENABLED: "${PWA_CACHING_ENABLED:-true}"
             };
             EOF
@@ -1135,6 +1136,10 @@ controllers:
           # caches and IndexedDB in every browser on the next page load (Web
           # Push stops with it). Mirrors docker-entrypoint.d/10-runtime-config.sh.
           PWA_CACHING_ENABLED:
+            value: "true"
+          # REQ-055 PS-UX-014 (F-43) — "false" never points anybody to the
+          # profile of a plant. The profile tab itself stays.
+          SOCIAL_NUDGE_ENABLED:
             value: "true"
         # #2127 — every container carries a limit (NFR-002 §11); a heredoc
         # into an emptyDir needs next to nothing.
@@ -2256,8 +2261,14 @@ configMaps:
             # The backend answers with a small page: a messenger reads its link preview
             # there, and a browser is led on to the same address with `?app=1`, which is
             # answered with that page's own bundle. Without this block the app would answer at once and a
-            # link preview would stay empty.
+            # link preview would stay empty. `?app=listed` leads to the same page for search engines: it lacks
+            # the line that keeps them away, and the backend names it only for a profile its garden opened to them.
             location ^~ /p/ {
+                # Never for an address with a secret part (`~`): $uri is decoded, so `%7E` is one too.
+                set $kp_profile_page "$arg_app$uri";
+                if ($kp_profile_page ~ "^listed/p/[^~]*$") {
+                    rewrite ^ /public-listed.html last;
+                }
                 if ($arg_app) {
                     rewrite ^ /public.html last;
                 }

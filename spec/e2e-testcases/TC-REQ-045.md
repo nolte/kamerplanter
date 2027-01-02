@@ -227,6 +227,7 @@ Testfälle.
 - Nach dem Anlegen zeigt die Seite das neue Dashboard unter einer eigenen Adresse
 - Die Namensfelder haben beim Öffnen des Dialogs den Fokus
 - Die Tabs zeigen erst "Erste", "Zweite", nach dem Verschieben "Zweite", "Erste"
+- Nach dem Anlegen der Ansicht "Zweite" hat ihr Tab den Fokus
 - Die Adresse öffnet direkt die Ansicht "Zweite"
 - Die Menü-Knöpfe und die Tabs sind mindestens 48 × 48 px gross
 - Nach dem Löschen zeigt die Seite ein anderes Dashboard

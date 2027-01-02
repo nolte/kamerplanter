@@ -3,11 +3,11 @@
 Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
   TC-055-009  ->  TC-055-009  Link öffnet das Profil — ohne Link „nicht gefunden"
   TC-055-010  ->  TC-055-010  „Link neu erzeugen" — alter Link ist ungültig
-                  partial: the act itself goes through the API, its dialog comes with F-43
+                  partial: through the API; with the dialog of the tab in test_req055_plant_profile.py
   TC-055-046  ->  TC-055-046  „Problem melden" auf dem öffentlichen Profil
   TC-055-047  ->  TC-055-047  Betreiber sperrt ein Profil und hebt die Sperre auf
 
-The profiles are created through the API: the tab that does it in the app is F-43. The visitor has no session: in full
+The profiles are created through the API; the tab that does it in the app is tested in test_req055_plant_profile.py. The visitor has no session: in full
 mode the browser is signed out first. Report form and moderation run in light mode only: the full stack has no mail
 adapter that delivers, so its pages carry no report link, and its step-up is covered by the integration suite.
 """

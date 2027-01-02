@@ -2788,6 +2788,9 @@ class VisibilityRestriction(StrEnum):
     PUBLIC_PROFILES_DISABLED = "public_profiles_disabled"
     #: The level was chosen before the operator last turned public profiles on; choosing it again ends this.
     NOT_CONFIRMED = "not_confirmed"
+    #: Before there is a profile: a deleted one of this plant was blocked, and a new one starts blocked. A profile that
+    #: exists says it with its status instead.
+    OPERATOR_BLOCKED = "operator_blocked"
 
 
 class TextHint(StrEnum):
@@ -2849,6 +2852,13 @@ class OldSlugMode(StrEnum):
 
     REDIRECT = "redirect"
     INVALIDATE = "invalidate"
+
+
+class PersonalityPreset(StrEnum):
+    """REQ-055 PS-AI-001 — how a plant profile talks: as the plant itself, or about it. More with their templates."""
+
+    FRIENDLY = "friendly"
+    MINIMALIST = "minimalist"
 
 
 class LocationDisclosure(StrEnum):

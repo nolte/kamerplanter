@@ -1606,6 +1606,9 @@ class Settings(BaseSettings):
     storage_allowed_mime_types_tenant_export: str = "application/pdf,text/csv,application/zip"
     # local-fs backend
     storage_local_fs_root: str = "/data/attachments"
+    # Refuse to save where no volume is mounted. The production image sets it: there
+    # the files would be lost with the container (#3522).
+    storage_local_fs_require_mount: bool = False
     storage_local_fs_public_base_url: str = ""
     # Signing secret for local-fs token URLs; falls back to jwt_secret_key /
     # fernet_key when left empty (resolved at adapter construction).

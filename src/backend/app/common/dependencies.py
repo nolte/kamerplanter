@@ -293,6 +293,7 @@ if TYPE_CHECKING:
     from app.domain.services.plant_identity_service import PlantIdentityService
     from app.domain.services.plant_photo_service import PlantPhotoService
     from app.domain.services.plant_profile_moderation_service import PlantProfileModerationService
+    from app.domain.services.plant_profile_nudge_service import PlantProfileNudgeService
     from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
     from app.domain.services.privacy_service import PrivacyService
@@ -1058,6 +1059,20 @@ def get_plant_identity_service() -> PlantIdentityService:
         allow_regulated_species=settings.social_allow_regulated_species,
         sign_in_required=settings.kamerplanter_mode != "light",
         image_addresses=get_public_media_addresses(),
+    )
+
+
+def get_plant_profile_nudge_service() -> PlantProfileNudgeService:
+    """REQ-055 PS-UX-014 (F-43) — when a plant is ready for a profile, and who does not want to hear of it."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.services.plant_profile_nudge_service import PlantProfileNudgeService
+
+    return PlantProfileNudgeService(
+        get_plant_identity_repo(),
+        get_plant_repo(),
+        ArangoPlantEventRepository(get_db()),
+        get_user_preference_service(),
+        get_plant_identity_service(),
     )
 
 

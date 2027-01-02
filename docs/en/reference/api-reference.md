@@ -1214,7 +1214,10 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/identities` | the garden's profiles by name; filters `status` and `visibility`, plus `offset` and `limit` | viewer |
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | three free addresses | grower |
 | `GET` | `/plant-instances/{key}/identity` | the plant's profile | viewer |
-| `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out) | viewer |
+| `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out). With `display_name` also before the plant has a profile | viewer |
+| `GET` | `/plant-instances/{key}/identity/start` | what a new profile starts with: name, "since", number of photos and waterings (`null` when counting takes too long) and, in `visibility_restriction`, why no level above the garden is possible: as below, plus `operator_blocked` when an earlier profile of the plant was blocked. At most 30 requests a minute | viewer |
+| `GET` | `/plant-instances/{key}/identity/nudge` | whether the app should point the person to the profile (`is_due`); only where the profile could be shared | viewer |
+| `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | do not point to it again (`204`); holds for the account and this plant. An API key restricted to one garden gets `403` | grower |
 | `POST` | `/plant-instances/{key}/identity` | create a profile (`201`); every field is optional | grower |
 | `PATCH` | `/plant-instances/{key}/identity` | change only the fields sent; `null` empties a field that can be empty | grower |
 | `PUT` | `/plant-instances/{key}/identity/slug` | change the address: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` forwards the old one for a year, `invalidate` blocks it at once for 90 days | grower |
@@ -1230,8 +1233,7 @@ Texts hold no control characters and none that reverse the reading direction; on
 
 The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, `public_profiles_disabled` when the installation shows no profiles, and `not_confirmed` when the level was chosen before the operator last switched public profiles on. In that last case choose the same level again.
 
-!!! warning "Not implemented yet"
-    The app has no page yet where you create and share a profile. Until then it works through the API only. The public page and blocking by the operator are there already.
+In the app all of this is in the ["Profile" tab](../user-guide/plant-profiles.md).
 
 **Profile photo and title image.** `avatar_attachment_id` and `header_attachment_id` take the key of a photo of this plant: one from its gallery or from its diary. Any other image, also one of another plant or another garden, gets `404 attachment.not_found`. When you create a profile without `avatar_attachment_id`, it takes the plant's cover photo; `null` leaves the profile photo empty. When you delete the photo, the field is cleared. When a change sends the image that is already set, the API does not check it again.
 
@@ -1283,7 +1285,7 @@ These routes need no sign-in, read no cookies and set none. <!-- REQ-055 §23.6,
 |--------|------|--------|
 | `GET` | `/api/v1/public/plants/{address}` | the profile as the preview shows it |
 | `POST` | `/api/v1/public/plants/{address}/report` | report a profile to the operator: `{"reason": "spam", "message": "…"}` (`202`) |
-| `GET` | `/p/{address}` | the page you pass on; a messenger reads name and picture from it |
+| `GET` | `/p/{address}` | the page you pass on; a messenger reads name and picture from it. Search engines are turned away unless the garden let them in with `allow_indexing` for a profile of the level `public` |
 
 `{address}` is the address of the profile, with the secret part for the level `unlisted`: `mona-monstera~3f0c…`. An earlier address forwards with `301` as long as the target can be seen. If the profile is `unlisted`, it needs the valid secret part too.
 

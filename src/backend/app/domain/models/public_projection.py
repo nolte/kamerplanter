@@ -19,6 +19,7 @@ from app.common.enums import (
     PropagationMethod,
     PropagationRole,
     TerminationType,
+    VisibilityRestriction,
 )
 from app.domain.models.plant_identity import PlantIdentity
 
@@ -148,6 +149,17 @@ class ShareLink:
 
     url: str | None
     og_preview_enabled: bool
+
+
+@dataclass(frozen=True)
+class ProfileStart:
+    """What a garden is told about a plant before it has a profile."""
+
+    #: The name a new profile gets unless somebody chooses another.
+    display_name: str
+    since: date
+    #: Why nobody outside the garden could see it, whatever level is chosen.
+    restriction: VisibilityRestriction | None
 
 
 @dataclass(frozen=True)
