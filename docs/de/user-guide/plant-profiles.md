@@ -38,7 +38,7 @@ Das Profil beginnt mit dem Titelfoto der Pflanze. Deine Fotos, das Gießen und a
 
 Die dritte Stufe findest du unter **Mehr Optionen**. Mit **Ändern** neben der Stufe wählst du jederzeit eine andere.
 
-**Das sehen andere:** Name, Art, Sorte, „Seit 2024“, deine Texte und die Bilder und Links, die du auswählst. **Das sehen sie nie:** Sensorwerte, Dünger und Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.
+**Das sehen andere:** Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat (auf den Monat genau, wenn du nichts anderes einstellst), deine Texte und die Bilder und Links, die du auswählst. **Das sehen sie nie:** Sensorwerte, Dünger und Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.
 
 !!! tip "Sieh deine Fotos durch"
     Auf Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Kamerplanter entfernt die Aufnahmedaten wie den Ort der Aufnahme, aber nicht, was im Bild ist.
@@ -61,7 +61,7 @@ Profile von Cannabis-Pflanzen bleiben im Garten, weil Werbung für Cannabis in D
 - **Teilen** öffnet das Teilen-Menü deines Geräts. Gibt es keines, wird der Link kopiert.
 - **Profil ansehen** öffnet die Seite so, wie andere sie sehen.
 
-Teilst du einen Link der Stufe **Jeder mit dem Link**, fragt Kamerplanter, bis du es erlaubst: **So sieht der Link in WhatsApp aus — ok?** Mit **Ja, ok** stehen Name, Beschreibung und Foto schon im Chat. Mit **Nur den Link** steht dort nur die Adresse. Unter **Dein Link** schaltest du das mit **Name und Foto im Chat zeigen** jederzeit um. Was schon verschickt ist, ändert sich nicht.
+Teilst du einen Link der Stufe **Jeder mit dem Link**, fragt Kamerplanter, bis du es erlaubst: **So sieht der Link in WhatsApp aus — ok?** Mit **Ja, ok** stehen Name, Beschreibung und Foto schon im Chat. Mit **Nur den Link** steht dort nur die Adresse. Unter **Dein Link** schaltest du das mit **Name, Foto und Text im Chat zeigen** jederzeit um. Was schon verschickt ist, ändert sich nicht.
 
 ---
 
@@ -81,7 +81,7 @@ Unter **Mehr** findest du:
 ## Verbergen, archivieren oder löschen
 
 - **Profil verbergen** ist der einfache Weg zurück: Der Link zeigt nichts mehr, nur dein Garten sieht das Profil noch. Du kannst es jederzeit wieder zeigen.
-- **Profil archivieren** (unter **Mehr**) lässt das Profil lesbar und kennzeichnet es als Archiv. Nimmst du eine Pflanze aus dem Garten, geschieht das von selbst. Mit **Aus dem Archiv holen** machst du es rückgängig, solange die Pflanze im Garten ist.
+- **Profil archivieren** (unter **Mehr**) ändert nicht, wer das Profil sieht; in deinem Garten ist es als Archiv gekennzeichnet. Nimmst du eine Pflanze aus dem Garten, geschieht das von selbst. Mit **Aus dem Archiv holen** machst du es rückgängig, solange die Pflanze im Garten ist.
 - **Profil löschen** (unter **Mehr**, nur Leitung) ist endgültig. Du tippst die Adresse des Profils ein und bestätigst, dass du es bist. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Die Adresse ist danach 90 Tage gesperrt.
 
 ---
@@ -92,8 +92,9 @@ Der Tab nennt den Grund:
 
 - **„Du hast … gewählt, aber zurzeit sieht nur dein Garten das Profil.“** Die Profile waren in deiner Installation zwischendurch abgeschaltet, oder dein Garten kam aus einem Archiv. Wähle **Noch einmal bestätigen**.
 - **Das Profil ist gesperrt.** Das war die Person, die deine Installation betreibt. Wende dich an sie. Die Sperre gilt auch für ein neues Profil derselben Pflanze.
-- **Das Profil ist pausiert.** Wähle **Wieder zeigen**.
-- **„Wir wissen nicht, ob das gespeichert wurde.“** Die Verbindung brach beim Speichern ab. Wähle **Noch einmal nachsehen**, dann zeigt der Tab die gespeicherte Stufe.
+- **„Wir wissen nicht, ob das gespeichert wurde.“** Die Verbindung brach beim Speichern ab. Wähle **Noch einmal nachsehen**, dann zeigt der Tab die gespeicherte Stufe. Bist du unsicher, wähle **Profil verbergen**.
+
+Ein **pausiertes** Profil ist nicht verborgen: Es erzählt nichts Neues, aber wer es sehen durfte, sieht es weiter. Mit **Fortsetzen** endet die Pause. Pausieren lässt sich ein Profil bisher nur [über die API](../reference/api-reference.md#pflanzen-profil).
 
 ---
 

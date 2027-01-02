@@ -147,7 +147,7 @@ sind je Fall frisch zu erzeugen.
 **Erwartete Ergebnisse**:
 - Der Beispielsatz wechselt mit dem Umschalter zwischen Ich-Ton und sachlicher Fassung
 - Vorne stehen „Nur in diesem Garten" (vorgewählt) und „Jeder mit dem Link"; „Für alle im Netz auffindbar" ist nicht sichtbar, sondern erst unter „Mehr Optionen"
-- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, ‚Seit {Jahr}', deine Texte und die Bilder und Links, die du auswählst. Das sehen sie nie: Sensorwerte, Dünger, Notizen." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben."
+- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Das sehen sie nie: Sensorwerte, Dünger, Notizen." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben."
 - Beim ersten Mal erscheint einmalig: „Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Schau kurz drüber." ohne Pflicht-Kästchen
 - Die Vorschau zeigt Lenas eigenes Foto von Mona, vor dem Speichern
 - Die Adresse ist nicht sichtbar (nur unter „Mehr")

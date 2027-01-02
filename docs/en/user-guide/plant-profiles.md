@@ -38,7 +38,7 @@ The profile starts with the cover photo of the plant. Your photos, the waterings
 
 The third level is under **More options**. With **Change** next to the level you choose another one at any time.
 
-**Others see:** name, species, cultivar, "Since 2024", your texts, and the pictures and links you choose. **They never see:** sensor readings, fertilizer and notes. Your name and where you live appear only if you enter them yourself.
+**Others see:** name, species, cultivar, since when the plant has been here and until when it lived (to the month unless you choose otherwise), your texts, and the pictures and links you choose. **They never see:** sensor readings, fertilizer and notes. Your name and where you live appear only if you enter them yourself.
 
 !!! tip "Look through your photos"
     Photos may show windows, street signs or people. Kamerplanter removes capture data such as the place where a photo was taken, but not what is in the picture.
@@ -61,7 +61,7 @@ Profiles of cannabis plants stay in the garden, because advertising cannabis is 
 - **Share** opens the share menu of your device. If there is none, the link is copied.
 - **View profile** opens the page as others see it.
 
-When you share a link of the level **Anyone with the link**, Kamerplanter asks until you allow it: **This is how the link looks in WhatsApp — ok?** With **Yes, ok** the name, description and photo are already in the chat. With **Just the link** only the address is there. Under **Your link** you change this at any time with **Show name and photo in chats**. What was sent already does not change.
+When you share a link of the level **Anyone with the link**, Kamerplanter asks until you allow it: **This is how the link looks in WhatsApp — ok?** With **Yes, ok** the name, description and photo are already in the chat. With **Just the link** only the address is there. Under **Your link** you change this at any time with **Show name, photo and text in chats**. What was sent already does not change.
 
 ---
 
@@ -81,7 +81,7 @@ Under **More** you find:
 ## Hiding, archiving or deleting
 
 - **Hide profile** is the easy way back: the link shows nothing any more, only your garden still sees the profile. You can show it again at any time.
-- **Archive profile** (under **More**) keeps the profile readable and marks it as an archive. When you take a plant out of the garden, this happens by itself. With **Take out of the archive** you undo it, as long as the plant is in the garden.
+- **Archive profile** (under **More**) does not change who sees the profile; in your garden it is marked as an archive. When you take a plant out of the garden, this happens by itself. With **Take out of the archive** you undo it, as long as the plant is in the garden.
 - **Delete profile** (under **More**, leads only) is final. You type the address of the profile and confirm that it is you. The plant, its photos and its history stay. The address is then blocked for 90 days.
 
 ---
@@ -92,8 +92,9 @@ The tab gives the reason:
 
 - **"You chose …, but at the moment only your garden sees the profile."** Profiles were switched off in your installation for a while, or your garden came from an archive. Choose **Confirm again**.
 - **The profile is blocked.** The person who runs your installation did that. Contact them. The block also holds for a new profile of the same plant.
-- **The profile is paused.** Choose **Show again**.
-- **"We do not know whether this was saved."** The connection broke while saving. Choose **Look again**, and the tab shows the level that is saved.
+- **"We do not know whether this was saved."** The connection broke while saving. Choose **Look again**, and the tab shows the level that is saved. If in doubt, choose **Hide profile**.
+
+A **paused** profile is not hidden: it tells nothing new, but whoever could see it still sees it. **Continue** ends the pause. So far a profile can be paused only [through the API](../reference/api-reference.md#plant-profile).
 
 ---
 
