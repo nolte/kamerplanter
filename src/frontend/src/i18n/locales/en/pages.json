@@ -5341,7 +5341,7 @@
         "textsFirst": "Nothing was saved. You change the title in the diary and the picture text in the photos. What else is shown is set in the “Profile” tab.",
         "lookedUp": "There was no clear answer, so we had a look: what is chosen here is what is saved. If your change arrives late, this can still change in a moment.",
         "unknown": "We do not know whether this was saved. Your choice may already apply. Save again once the connection is back.",
-        "conflict": "Nothing was saved, because the profile changed just now. This is how it is now. Please try again.",
+        "conflict": "Nothing was saved, because the profile or the entry changed just now. This is how it is now. Please try again.",
         "gone": "The entry or the profile no longer exists.",
         "noProfile": "Would you like to show others some of this? The plant needs a profile for that.",
         "toProfile": "Go to the profile",
@@ -9737,14 +9737,14 @@
       "tells": {
         "title": "What should {{name}} tell?",
         "own": "Show new photos and milestones of your own at once",
-        "ownOn": "When you record a new photo, a new leaf, a flower or another milestone, it is usually on the shared profile at once, even if “Do not tell” is chosen below. This applies to everybody who takes part in this garden. What was recorded while others could not see the profile does not appear by itself, nor does anything with a photo somebody else uploaded. The history says whether an entry can be seen.",
+        "ownOn": "When you record a new photo, a new leaf, a flower or another milestone, it is usually on the shared profile at once, even if “Do not tell” is chosen below. This applies to everybody who takes part in this garden. What was recorded while others could not see the profile, or while it was paused or an archive, does not appear by itself, nor does anything with a photo somebody else uploaded. The history says whether an entry can be seen.",
         "ownOff": "Turned off: the choice below also applies to new photos and milestones. What was on the profile only because of this can no longer be seen there.",
         "ownNote": "New ones of your own usually still appear at once. You turn that off above.",
         "ownNotePhotoEntry": "New entries of your own of the type “Photo” usually still appear at once. You turn that off above.",
         "mode": {
           "none": "It does not appear by itself.",
           "review": "It appears only when you release the entry in the history. There is no reminder yet.",
-          "auto": "It appears at once, including what Kamerplanter has recorded already. Only entries added later do not."
+          "auto": "It appears at once, including what Kamerplanter has recorded already. Not included: entries added later, and what was recorded while the profile was paused or an archive."
         },
         "oneByOne": "You can also show or hide each entry on its own. That comes before this choice.",
         "toTimeline": "Go to the history",
@@ -9790,6 +9790,7 @@
         "failed": "What {{name}} tells could not be loaded.",
         "unknown": "We do not know whether this was saved. Your change may already apply.",
         "lookedUp": "There was no clear answer, so we had a look. This is what is saved. If your change arrives late, this can still change in a moment.",
+        "changedMeanwhile": "Somebody has changed the settings in the meantime. Your change was not saved. Check what applies now and try again.",
         "reset": {
           "action": "Restore defaults",
           "title": "Restore defaults?",
@@ -9838,7 +9839,8 @@
         "archived": "Archive"
       },
       "notice": {
-        "paused": "The profile is paused. Whoever could see it still sees it, including new entries of the history that are released.",
+        "paused": "The profile is paused. Whoever could see it still sees it.",
+        "nothingNew": "What is added now does not appear by itself, and not later either. In the history each entry can be released on its own.",
         "resume": "Continue",
         "suspended": "The person who runs this Kamerplanter installation has blocked the profile. Others cannot see it. Contact them if you think this is a mistake.",
         "archived": "This profile is an archive. The link keeps working.",
@@ -9956,7 +9958,7 @@
       },
       "archive": {
         "title": "Archive the profile?",
-        "message": "Whoever sees the profile now still sees it. In your garden it is then marked as an archive. If nobody should see it any more, hide it instead.",
+        "message": "Whoever sees the profile now still sees it. What is added afterwards does not appear by itself. In your garden it is then marked as an archive. If nobody should see it any more, hide it instead.",
         "done": "The profile is now an archive.",
         "undone": "The profile is no longer in the archive."
       },
@@ -9965,7 +9967,7 @@
       },
       "delete": {
         "title": "Delete the profile?",
-        "message": "The name, description, links and settings of the profile are deleted. The plant, its photos and its history stay. The link stops working at once, and the address is blocked for 90 days. This cannot be undone.",
+        "message": "The name, description, links and settings of the profile are deleted. The plant, its photos and its history stay. What is released in the history is then no longer released. The link stops working at once, and the address is blocked for 90 days. This cannot be undone.",
         "alternative": "Would you rather just hide it? You can undo that:",
         "echo": "Address of the profile",
         "echoHelp": "Type “{{address}}” to confirm.",

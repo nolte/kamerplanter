@@ -746,6 +746,7 @@ describe('hide, archive and delete are three things (acceptance-4)', () => {
     await click(user, 'identity-delete');
     const dialog = await screen.findByTestId('identity-delete-dialog');
     expect(dialog).toHaveTextContent('Die Pflanze, ihre Fotos und ihr Verlauf bleiben.');
+    expect(dialog).toHaveTextContent('Was im Verlauf freigegeben ist, ist es danach nicht mehr.');
     expect(screen.getByTestId('identity-delete-hide-instead')).toBeVisible();
     const button = screen.getByTestId('identity-delete-confirm');
     const password = await waitFor(() => {

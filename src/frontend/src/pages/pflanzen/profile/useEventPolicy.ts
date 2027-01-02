@@ -7,6 +7,7 @@ import {
 import type { EventPolicy, EventPolicyUpdate } from '@/api/types';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { captureHandledError } from '@/observability/errorTracking';
+import { isWriteConflict } from './profileErrors';
 import { isOutcomeUnknown } from './profileNotice';
 
 export interface EventPolicyState {
@@ -40,13 +41,17 @@ export function useEventPolicy(
   const [version, setVersion] = useState(0);
   const next = useRef<EventPolicyUpdate | null>(null);
   const isBusy = useRef(false);
+  /** Of the rules every change is made on: what this page read or saved last. */
+  const revision = useRef(0);
 
   const load = useCallback(async () => {
     const ticket = beginLoad();
     setFailed(false);
     try {
       const found = await getPlantEventPolicy(plantInstanceKey, ticket.signal);
-      if (ticket.isCurrent()) setSaved(found);
+      if (!ticket.isCurrent()) return;
+      revision.current = found.revision;
+      setSaved(found);
     } catch (error) {
       if (!ticket.isCurrent()) return;
       captureHandledError(error, { source: 'useEventPolicy' });
@@ -60,23 +65,24 @@ export function useEventPolicy(
   }, [load]);
 
   const save = useCallback(
-    async (send: () => Promise<EventPolicy>): Promise<boolean> => {
+    async (send: (revision: number) => Promise<EventPolicy>): Promise<boolean> => {
       // What is being read now was stored before this change.
       beginLoad();
       try {
-        setSaved(await send());
+        const stored = await send(revision.current);
+        revision.current = stored.revision;
+        setSaved(stored);
         setIsLookedUp(false);
         setIsSaved(true);
         return true;
       } catch (error) {
-        next.current = null;
+        const isUnknown = isOutcomeUnknown(error);
         setIsSaved(false);
-        if (isOutcomeUnknown(error)) {
-          setIsLookedUp(true);
-          await load();
-        } else {
-          reportFailure(error);
-        }
+        setIsLookedUp(isUnknown);
+        if (!isUnknown) reportFailure(error);
+        if (isUnknown || isWriteConflict(error)) await load();
+        // Chosen meanwhile, on rules that are not the stored ones.
+        next.current = null;
         return false;
       } finally {
         setVersion((count) => count + 1);
@@ -105,7 +111,7 @@ export function useEventPolicy(
         while (next.current !== null) {
           const sending: EventPolicyUpdate = next.current;
           next.current = null;
-          isDone = await save(() => setPlantEventPolicy(plantInstanceKey, sending));
+          isDone = await save((base) => setPlantEventPolicy(plantInstanceKey, sending, base));
         }
         return isDone;
       });
@@ -115,7 +121,8 @@ export function useEventPolicy(
 
   const reset = useCallback(
     async () =>
-      !isBusy.current && (await run(() => save(() => resetPlantEventPolicy(plantInstanceKey)))),
+      !isBusy.current &&
+      (await run(() => save((base) => resetPlantEventPolicy(plantInstanceKey, base)))),
     [plantInstanceKey, run, save],
   );
 

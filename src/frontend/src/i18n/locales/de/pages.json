@@ -5341,7 +5341,7 @@
         "textsFirst": "Es ist nichts gespeichert. Den Titel änderst du im Tagebuch, den Bildtext bei den Fotos. Was sonst gezeigt wird, stellst du im Tab „Profil“ ein.",
         "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen: Gespeichert ist, was hier gewählt ist. Kommt deine Änderung noch verspätet an, kann sich das gleich ändern.",
         "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht gilt deine Wahl schon. Speichere noch einmal, sobald die Verbindung steht.",
-        "conflict": "Es ist nichts gespeichert, weil sich das Profil gerade geändert hat. Hier steht jetzt der neue Stand. Versuch es noch einmal.",
+        "conflict": "Es ist nichts gespeichert, weil sich das Profil oder der Eintrag gerade geändert hat. Hier steht jetzt der neue Stand. Versuch es noch einmal.",
         "gone": "Den Eintrag oder das Profil gibt es nicht mehr.",
         "noProfile": "Willst du anderen davon etwas zeigen? Dafür braucht die Pflanze ein Profil.",
         "toProfile": "Zum Profil",
@@ -9737,14 +9737,14 @@
       "tells": {
         "title": "Was soll {{name}} erzählen?",
         "own": "Neue eigene Fotos und Meilensteine sofort zeigen",
-        "ownOn": "Hältst du ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es meist sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist. Das gilt für alle, die in diesem Garten mitmachen. Nicht von selbst erscheint, was entstand, während andere das Profil nicht sehen konnten, und was ein Foto enthält, das jemand anderes hochgeladen hat. Ob ein Eintrag zu sehen ist, steht im Verlauf.",
+        "ownOn": "Hältst du ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es meist sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist. Das gilt für alle, die in diesem Garten mitmachen. Nicht von selbst erscheint, was entstand, während andere das Profil nicht sehen konnten oder es pausiert oder ein Archiv war, und was ein Foto enthält, das jemand anderes hochgeladen hat. Ob ein Eintrag zu sehen ist, steht im Verlauf.",
         "ownOff": "Ausgeschaltet: Auch für neue Fotos und Meilensteine gilt, was unten gewählt ist. Was nur deshalb auf dem Profil stand, ist dort nicht mehr zu sehen.",
         "ownNote": "Neue eigene erscheinen meist trotzdem sofort. Das schaltest du oben aus.",
         "ownNotePhotoEntry": "Neue eigene Einträge der Art „Foto“ erscheinen meist trotzdem sofort. Das schaltest du oben aus.",
         "mode": {
           "none": "Es erscheint nicht von selbst.",
           "review": "Es erscheint erst, wenn du den Eintrag im Verlauf freigibst. Erinnert wirst du daran noch nicht.",
-          "auto": "Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nur Nachgetragenes nicht."
+          "auto": "Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nicht dabei: Nachgetragenes und was entstand, während das Profil pausiert oder ein Archiv war."
         },
         "oneByOne": "Jeden Eintrag kannst du auch einzeln zeigen oder verbergen. Das geht dieser Auswahl vor.",
         "toTimeline": "Zum Verlauf",
@@ -9790,6 +9790,7 @@
         "failed": "Was {{name}} erzählt, konnte nicht geladen werden.",
         "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht gilt deine Änderung schon.",
         "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen. Hier steht, was gespeichert ist. Kommt deine Änderung noch verspätet an, kann sich das gleich ändern.",
+        "changedMeanwhile": "Jemand hat die Einstellungen inzwischen geändert. Deine Änderung ist nicht gespeichert. Sieh nach, was jetzt gilt, und versuch es noch einmal.",
         "reset": {
           "action": "Standard wiederherstellen",
           "title": "Standard wiederherstellen?",
@@ -9838,7 +9839,8 @@
         "archived": "Archiv"
       },
       "notice": {
-        "paused": "Das Profil ist pausiert. Wer es sehen durfte, sieht es weiter, auch neue Einträge aus dem Verlauf, die freigegeben sind.",
+        "paused": "Das Profil ist pausiert. Wer es sehen durfte, sieht es weiter.",
+        "nothingNew": "Was jetzt dazukommt, erscheint nicht von selbst, auch später nicht. Im Verlauf lässt sich jeder Eintrag einzeln freigeben.",
         "resume": "Fortsetzen",
         "suspended": "Die Person, die diese Kamerplanter-Installation betreibt, hat das Profil gesperrt. Andere sehen es nicht. Wende dich an sie, wenn du das für einen Irrtum hältst.",
         "archived": "Dieses Profil ist ein Archiv. Der Link funktioniert weiter.",
@@ -9956,7 +9958,7 @@
       },
       "archive": {
         "title": "Profil archivieren?",
-        "message": "Wer das Profil jetzt sieht, sieht es weiter. In deinem Garten ist es dann als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
+        "message": "Wer das Profil jetzt sieht, sieht es weiter. Was danach dazukommt, erscheint nicht von selbst. In deinem Garten ist es dann als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
         "done": "Das Profil ist jetzt ein Archiv.",
         "undone": "Das Profil ist nicht mehr im Archiv."
       },
@@ -9965,7 +9967,7 @@
       },
       "delete": {
         "title": "Profil löschen?",
-        "message": "Gelöscht werden Name, Beschreibung, Links und Einstellungen des Profils. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Der Link funktioniert sofort nicht mehr, und die Adresse ist 90 Tage gesperrt. Das lässt sich nicht rückgängig machen.",
+        "message": "Gelöscht werden Name, Beschreibung, Links und Einstellungen des Profils. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Was im Verlauf freigegeben ist, ist es danach nicht mehr. Der Link funktioniert sofort nicht mehr, und die Adresse ist 90 Tage gesperrt. Das lässt sich nicht rückgängig machen.",
         "alternative": "Lieber nur verbergen? Das kannst du rückgängig machen:",
         "echo": "Adresse des Profils",
         "echoHelp": "Tippe zur Bestätigung „{{address}}“ ein.",

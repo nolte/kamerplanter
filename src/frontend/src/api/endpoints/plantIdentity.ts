@@ -98,21 +98,28 @@ export async function getPlantEventPolicy(
   return data;
 }
 
-/** PUT — all rules at once: a kind that is left out is told nothing of. */
+/** PUT — all rules at once: a kind that is left out is told nothing of. 409 when `revision` is not the stored one. */
 export async function setPlantEventPolicy(
   plantInstanceKey: string,
   { rules, show_own_actions_immediately }: EventPolicyUpdate,
+  revision: number,
 ): Promise<EventPolicy> {
   const { data } = await tenantClient.put<EventPolicy>(`${base(plantInstanceKey)}/policy`, {
     rules,
     show_own_actions_immediately,
+    base_revision: revision,
   });
   return data;
 }
 
 /** POST — back to the rules of a new profile. Levels chosen for single events stay. */
-export async function resetPlantEventPolicy(plantInstanceKey: string): Promise<EventPolicy> {
-  const { data } = await tenantClient.post<EventPolicy>(`${base(plantInstanceKey)}/policy/reset`);
+export async function resetPlantEventPolicy(
+  plantInstanceKey: string,
+  revision: number,
+): Promise<EventPolicy> {
+  const { data } = await tenantClient.post<EventPolicy>(`${base(plantInstanceKey)}/policy/reset`, {
+    base_revision: revision,
+  });
   return data;
 }
 

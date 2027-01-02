@@ -106,6 +106,7 @@ export function policy(
       types.map((type) => [type, { mode: modes[type] ?? defaults[type], disclose: [] }]),
     ) as unknown as EventPolicy['rules'],
     show_own_actions_immediately: true,
+    revision: 3,
     is_default: Object.keys(modes).length === 0,
     defaults,
     disclosable: {
@@ -253,15 +254,19 @@ export function serveProfile(initial: Partial<World> = {}): World {
     }),
     http.get(`${BASE}/policy`, () => (world.stored ? HttpResponse.json(world.policy) : MISSING())),
     http.put(`${BASE}/policy`, async ({ request }) => {
-      const sent = await body(request, 'policy');
+      const { base_revision, ...rules } = await body(request, 'policy');
       const refused = world.refusals.shift();
       if (refused) return refused;
-      world.policy = { ...world.policy, ...sent, is_default: false };
+      const { revision } = world.policy;
+      if (base_revision !== revision) return refusal(409, 'WRITE_CONFLICT');
+      world.policy = { ...world.policy, ...rules, is_default: false, revision: revision + 1 };
       return HttpResponse.json(world.policy);
     }),
     http.post(`${BASE}/policy/reset`, async ({ request }) => {
-      await body(request, 'policy/reset');
-      world.policy = policy();
+      const { base_revision } = await body(request, 'policy/reset');
+      const { revision } = world.policy;
+      if (base_revision !== revision) return refusal(409, 'WRITE_CONFLICT');
+      world.policy = policy({}, { revision: revision + 1 });
       return HttpResponse.json(world.policy);
     }),
     http.get('/api/v1/t/test-tenant/plant-instances/plant-1/timeline', ({ request }) => {

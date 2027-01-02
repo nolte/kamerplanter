@@ -8636,6 +8636,8 @@ export interface EventPolicyUpdate {
 }
 
 export interface EventPolicy extends EventPolicyUpdate {
+  /** Counts the changes; a change names the one it was made on, or nothing is stored. */
+  revision: number;
   is_default: boolean;
   defaults: Record<PlantEventType, EventMode>;
   disclosable: Record<PlantEventType, string[]>;

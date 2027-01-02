@@ -16,7 +16,7 @@ import { getPlantTimelineEvent, setPlantEventVisibility } from '@/api/endpoints/
 import type { PlantIdentity, PlantTimelineEvent, PlantTimelineEventDetail } from '@/api/types';
 import { useNotification } from '@/hooks/useNotification';
 import { formatEventTime } from '@/utils/relativeTime';
-import { isProfileMissing, profileErrorKey } from '../profile/profileErrors';
+import { isProfileMissing, isWriteConflict, profileErrorKey } from '../profile/profileErrors';
 import { isOutcomeUnknown } from '../profile/profileNotice';
 import ServerButton from '../profile/ServerButton';
 import { textFieldKey } from '../profile/TextHintsDialog';
@@ -152,10 +152,9 @@ export default function EventVisibilityDialog({
         await lookUp();
         return;
       }
-      const code = isApiError(error) ? error.errorCode : null;
-      // The profile was deleted or changed while this was being saved; nothing is stored (not a question about texts).
-      const isConflict = code === 'WRITE_CONFLICT';
-      if (isConflict || isProfileMissing(error) || code === 'event.not_found') {
+      const isConflict = isWriteConflict(error);
+      const isGone = isApiError(error) && error.errorCode === 'event.not_found';
+      if (isConflict || isGone || isProfileMissing(error)) {
         notification.error(t(isConflict ? `${TEXTS}.conflict` : `${TEXTS}.gone`));
         onClose();
         onOutdated();

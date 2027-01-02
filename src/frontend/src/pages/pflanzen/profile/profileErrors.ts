@@ -30,6 +30,11 @@ export function isProfileOutdated(error: unknown): boolean {
   return isApiError(error) && OWN_KEYS[error.errorCode] === CHANGED_MEANWHILE;
 }
 
+/** Somebody else changed it since it was read, and nothing was stored. Not a question about texts. */
+export function isWriteConflict(error: unknown): boolean {
+  return isApiError(error) && error.errorCode === 'WRITE_CONFLICT';
+}
+
 /** The findings of a 409 `identity.text_hints`, or `null` for every other error. */
 export function textHintsOf(error: unknown): ConfirmedTextHint[] | null {
   if (!isApiError(error) || error.errorCode !== 'identity.text_hints') return null;

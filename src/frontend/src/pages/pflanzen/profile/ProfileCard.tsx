@@ -24,7 +24,7 @@ import AddressDialog from './AddressDialog';
 import DeleteProfileDialog, { DELETE_SURFACE } from './DeleteProfileDialog';
 import LevelDialog from './LevelDialog';
 import { restrictionTextKey } from './LevelChoice';
-import { isProfileOutdated, profileErrorKey } from './profileErrors';
+import { isProfileOutdated, isWriteConflict, profileErrorKey } from './profileErrors';
 import ProfileEditDialog from './ProfileEditDialog';
 import ProfileLink, { type LinkWish } from './ProfileLink';
 import ProfilePreviewCard from './ProfilePreviewCard';
@@ -105,6 +105,7 @@ export default function ProfileCard({
   const policyRefused = useCallback(
     (error: unknown) => {
       if (isProfileOutdated(error)) onOutdated();
+      else if (isWriteConflict(error)) notification.error(t(`${CARD}.tells.changedMeanwhile`));
       else notification.error(t(profileErrorKey(error)));
     },
     [notification, onOutdated, t],
@@ -242,7 +243,8 @@ export default function ProfileCard({
               ? `${t(`${CARD}.notice.plantRemoved`, { name: identity.display_name })}${
                   isSeen ? ` ${t(`${CARD}.notice.linkStays`)}` : ''
                 }`
-              : t(`${CARD}.notice.${isSeen ? 'archived' : 'archivedInternal'}`)}
+              : t(`${CARD}.notice.${isSeen ? 'archived' : 'archivedInternal'}`)}{' '}
+            {t(`${CARD}.notice.nothingNew`)}
           </Alert>
         )}
         {status === 'paused' && (
@@ -264,7 +266,8 @@ export default function ProfileCard({
             }
             data-testid="identity-paused-banner"
           >
-            {t(`${CARD}.notice.${isSeen ? 'paused' : 'pausedInternal'}`)}
+            {t(`${CARD}.notice.${isSeen ? 'paused' : 'pausedInternal'}`)}{' '}
+            {t(`${CARD}.notice.nothingNew`)}
           </Alert>
         )}
         {isShared && !isLevelUnknown && blockedKey && (

@@ -285,12 +285,39 @@ describe('a change of the rules that fails', () => {
     expect(screen.getByTestId('policy-saving')).toBeEmptyDOMElement();
   });
 
+  it.each(['rule', 'reset'])(
+    'overwrites nothing somebody else changed since this page was opened (%s)',
+    async (kind) => {
+      const world = serveProfile({ stored: SHARED });
+      const user = await open();
+      await openKinds(user);
+      const others = policy({}, { show_own_actions_immediately: false, revision: 4 });
+      world.policy = others;
+      if (kind === 'rule') await user.click(modeIn('policy-simple-watering', 'auto'));
+      else {
+        await user.click(screen.getByTestId('policy-reset'));
+        await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+      }
+      expect(
+        await screen.findByText(/^Jemand hat die Einstellungen inzwischen geändert/),
+      ).toBeInTheDocument();
+      expect(world.policy).toEqual(others);
+      const own = () => within(screen.getByTestId('policy-own-actions')).getByRole('switch');
+      await waitFor(() => expect(own()).not.toBeChecked());
+      expect(chosen('policy-simple-watering')).toEqual(['Nicht erzählen']);
+      // Seen, and now meant: the same change goes through and keeps the other one.
+      await user.click(modeIn('policy-simple-watering', 'auto'));
+      await waitFor(() => expect(world.policy.rules.watered.mode).toBe('auto'));
+      expect(world.policy.show_own_actions_immediately).toBe(false);
+    },
+  );
+
   it('reads again and shows what is stored when nobody answered', async () => {
     const world = serveProfile({ stored: SHARED });
     server.use(
       http.put(`${BASE}/policy`, () => {
         // Somebody's change arrived, but not this one.
-        world.policy = policy({ fertilized: 'auto' });
+        world.policy = policy({ fertilized: 'auto' }, { revision: 4 });
         return NO_ANSWER();
       }),
     );
@@ -432,5 +459,25 @@ describe('the events of the preview', () => {
     isDown = false;
     await user.click(screen.getByTestId('public-events-more'));
     await screen.findByTestId('public-event-a');
+  });
+});
+
+describe('a profile that tells nothing new', () => {
+  it.each(['paused', 'archived'] as const)(
+    'says what happens to new entries (%s)',
+    async (status) => {
+      serveProfile({ stored: { ...SHARED, status } });
+      await open();
+      const banner = status === 'paused' ? 'identity-paused-banner' : 'identity-archive-banner';
+      expect(screen.getByTestId(banner)).toHaveTextContent(
+        'Was jetzt dazukommt, erscheint nicht von selbst, auch später nicht.',
+      );
+    },
+  );
+
+  it('is not what an active one says', async () => {
+    serveProfile({ stored: SHARED });
+    await open();
+    expect(screen.queryByText(/Was jetzt dazukommt/)).toBeNull();
   });
 });

@@ -408,7 +408,7 @@ describe('a choice that fails', () => {
     await choose(user, 'public');
     expect(
       await screen.findByText(
-        /^Es ist nichts gespeichert, weil sich das Profil gerade geändert hat/,
+        /^Es ist nichts gespeichert, weil sich das Profil oder der Eintrag gerade geändert hat/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('identity-hints-dialog')).toBeNull();
