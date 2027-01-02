@@ -63,6 +63,7 @@ import {
   frostDatesToPayload,
   isWeatherRelevantSiteType,
   shownClimateZone,
+  FROST_DATE_KEYS,
   climateZoneToPayload,
   climateZoneWithoutEffect,
   siteTypeOptions,
@@ -125,7 +126,7 @@ export default function SiteDetailPage() {
 
   const resolver = useMemo(() => buildSiteResolver(t), [t]);
   const typeOptions = useMemo(() => siteTypeOptions(t), [t]);
-  const { control, handleSubmit, reset, setValue, formState: { isDirty } } = useForm<SiteFormData>({
+  const { control, handleSubmit, reset, setValue, getValues, getFieldState, formState: { isDirty } } = useForm<SiteFormData>({
     resolver,
     defaultValues: DEFAULT_VALUES,
   });
@@ -195,7 +196,13 @@ export default function SiteDetailPage() {
         ...frostDatesToFields(current),
       };
       if (keepEdits) {
+        // Day and month are one date: with one of them edited, the other must not come from the zone.
+        const editedDates = FROST_DATE_KEYS.map((name) => `frost_dates.${name}` as const)
+          .filter((name) => getFieldState(`${name}.day`).isDirty || getFieldState(`${name}.month`).isDirty)
+          // A copy: the reset below writes into the object `getValues` returns.
+          .map((name) => ({ name, value: { ...getValues(name) } }));
         reset(values, { keepDirtyValues: true });
+        for (const { name, value } of editedDates) setValue(name, value, { shouldDirty: true });
         if (keepEdits === 'all but the zone') setValue('climate_zone', values.climate_zone, { shouldDirty: true });
         // The water configuration lives outside the form, and the detection does not change it.
         return;
@@ -208,7 +215,7 @@ export default function SiteDetailPage() {
         ro_water_profile: wc?.ro_water_profile ?? { ...RO_WATER_DEFAULTS },
       });
     }
-  }, [current, reset, setValue]);
+  }, [current, reset, setValue, getFieldState, getValues]);
 
   const refreshZone = useCallback(
     (result: SiteHardinessResponse) => {

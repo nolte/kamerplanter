@@ -18,6 +18,7 @@ from app.domain.engines.site_frost_dates import (
     SOURCE_FIELDS,
     is_zone_value,
     same_day_of_year,
+    takes_zone_dates,
     zone_frost_updates,
     zone_reference_date,
 )
@@ -153,10 +154,6 @@ class _UnderlayDiscard(Protocol):
     async def discard(self, attachment_key: str | None, *, keep: str | None, tenant_key: str) -> None: ...
 
 
-#: The two body fields that name a site's zone.
-_ZONE_FIELDS = frozenset({"climate_zone", "hardiness_zone"})
-
-
 def _apply(site: Site, updates: dict[str, Any]) -> None:
     for name, value in updates.items():
         setattr(site, name, value)
@@ -165,9 +162,7 @@ def _apply(site: Site, updates: dict[str, Any]) -> None:
 class _ZoneAssignments(Protocol):
     """The ``located_in_zone`` edge of a site (REQ-039 §2): one per site, or none."""
 
-    def assign_site_to_zone(self, site_key: str, zone: str, *, source: str, resolved_at: datetime) -> None: ...
-
-    def unassign_site(self, site_key: str) -> None: ...
+    def ensure_site_zone(self, site_key: str, zone: str | None, *, source: str, resolved_at: datetime) -> None: ...
 
 
 class SiteService:
@@ -322,23 +317,18 @@ class SiteService:
             cleared=cleared,
             untouched=zone_edit.untouched,
         )
-        # Also for a zone sent as it is stored: the edge write may have failed after the site write, and the client
-        # sends the same body again. From the stored site, which a derivation may have changed since the read.
-        names_zone = zone_fields_sent is None or not _ZONE_FIELDS.isdisjoint(zone_fields_sent)
-        if names_zone or "hardiness_zone" not in zone_edit.untouched:
-            self._assign_zone(key, updated)
+        # On every save: an edge write may have failed after an earlier site write. From the stored site, which a
+        # derivation may have changed since the read.
+        self._assign_zone(key, updated)
         return updated
 
     def _assign_zone(self, key: SiteKey, site: Site) -> None:
         """Point the ``located_in_zone`` edge at the zone of *site*; no edge without a zone the catalogue holds."""
         if self._zone_assignments is None:
             return
-        if site.hardiness_zone is None or self._zone_of(site) is None:
-            self._zone_assignments.unassign_site(key)
-            return
-        self._zone_assignments.assign_site_to_zone(
+        self._zone_assignments.ensure_site_zone(
             key,
-            site.hardiness_zone,
+            site.hardiness_zone if self._zone_of(site) is not None else None,
             source=site.hardiness_zone_source,
             resolved_at=site.hardiness_zone_resolved_at or datetime.now(UTC),
         )
@@ -350,11 +340,16 @@ class SiteService:
         parallel one, and an unchanged zone value keeps its origin. A cleared date takes the zone's reference value
         where the zone has one, else it is nulled and the sowing calendar assumes the default. The same happens to an
         unchanged zone value when the edit changes the zone label: beside another label it would match no zone, and
-        the zone resolution would take it for an entered date. An unset date takes the value of a zone
-        that is new in ``hardiness_zone``, also when ``climate_zone`` named it before: nothing filled it then.
+        the zone resolution would take it for an entered date.
+
+        Only a site that :func:`takes_zone_dates` gets an unset date filled: with a zone that is new in
+        ``hardiness_zone`` (also when ``climate_zone`` named it before: nothing filled it then), or when the edit makes
+        it such a site. An edit that ends this (moved inside) takes the unchanged zone values away.
         """
         cleared: list[str] = []
         old_zone, new_zone, year = self._zone_of(existing), self._zone_of(site), today_utc().year
+        took, takes = takes_zone_dates(existing), takes_zone_dates(site)
+        newly_filled = takes and (not took or site.hardiness_zone != existing.hardiness_zone)
         for field in FROST_DATE_FIELDS:
             value, stored = getattr(site, field), getattr(existing, field)
             source_field = SOURCE_FIELDS.get(field)
@@ -362,19 +357,22 @@ class SiteService:
                 setattr(site, source_field, None)
             was_sent = value is not None if sent is None else field in sent
             unchanged = stored is None if value is None else stored is not None and same_day_of_year(value, stored)
-            follows_label = (old_zone != new_zone and is_zone_value(existing, field, old_zone)) or (
-                stored is None
-                and site.hardiness_zone != existing.hardiness_zone
-                and zone_reference_date(field, new_zone, year) is not None
+            moved_away = took and not takes and is_zone_value(existing, field, old_zone)
+            suggestion = None if moved_away else zone_reference_date(field, new_zone, year)
+            follows_zone = (
+                moved_away
+                or (old_zone != new_zone and is_zone_value(existing, field, old_zone))
+                or (stored is None and newly_filled and suggestion is not None)
             )
-            if (not was_sent or unchanged) and not follows_label:
+            if was_sent and value is None and not takes:
+                suggestion = None  # a date cleared where the zone fills none stays empty
+            if (not was_sent or unchanged) and not follows_zone:
                 setattr(site, field, None)
             elif was_sent and not unchanged and value is not None:
                 if source_field is not None:
                     setattr(site, source_field, "manual")
             else:
                 setattr(site, field, None)
-                suggestion = zone_reference_date(field, new_zone, year)
                 if suggestion is not None and source_field is not None:
                     setattr(site, field, suggestion)
                     setattr(site, source_field, "zone")

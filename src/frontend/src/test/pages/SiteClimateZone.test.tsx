@@ -175,4 +175,18 @@ describe('Site form — climate zone', () => {
     expect(bodies[0]).not.toHaveProperty('hardiness_zone');
     expect(bodies[0]).not.toHaveProperty('last_frost_date_avg');
   });
+
+  it('does not complete a half-entered frost date with the one of the zone', async () => {
+    renderSite(gps, { last_frost_date_avg: '2027-05-09', last_frost_date_source: 'zone' });
+    const user = userEvent.setup();
+    const day = async () =>
+      within(await screen.findByTestId('form-field-frost_dates.last_frost_date_avg.day')).getByRole('spinbutton');
+
+    await user.type(await day(), '10');
+    await user.click(screen.getByTestId('hardiness-detect-button'));
+    await screen.findByText(/determined from coordinates/);
+
+    await waitFor(async () => expect(await day()).toHaveValue(10));
+    expect(screen.getByTestId('form-field-frost_dates.last_frost_date_avg.month')).not.toHaveTextContent('May');
+  });
 });

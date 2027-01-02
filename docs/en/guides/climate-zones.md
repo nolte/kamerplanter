@@ -59,7 +59,7 @@ Example: A fig tree that, according to master data, needs at least zone 8a, at a
 
 ## Frost Reference Dates for the Sowing Calendar
 
-Every zone catalog entry carries typical dates for the last and first frost. Once your site's hardiness zone has been derived or you have chosen it, Kamerplanter uses them to fill the empty [frost dates of your site](../user-guide/locations-substrates.md#entering-frost-dates), which the [sowing calendar](../user-guide/calendar.md) works with. If you change the zone, these reference values change with it. Dates you entered yourself stay unchanged.
+Every zone catalog entry carries typical dates for the last and first frost. Once your site's hardiness zone has been derived or you have chosen it, Kamerplanter uses them to fill the empty [frost dates of your site](../user-guide/locations-substrates.md#entering-frost-dates), which the [sowing calendar](../user-guide/calendar.md) works with. This applies to outdoor, greenhouse and balcony sites on the northern hemisphere, because the reference values describe the open ground there. If you change the zone, these reference values change with it. Dates you entered yourself stay unchanged.
 
 ---
 

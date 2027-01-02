@@ -449,7 +449,7 @@ The rain override of a bed (`rain_exposed` in `locations[]`) is also in the file
 
 - Key left out: the stored date stays.
 - Date: the date is stored, with the origin `manual` if day or month changed.
-- `null`: the date is cleared. Last and first frost fall back to the reference value of the hardiness zone (origin `zone`), if there is one. Until now `null` kept the stored date.
+- `null`: the date is cleared. Last and first frost fall back to the reference value of the hardiness zone (origin `zone`), if there is one and the site is of type `outdoor`, `greenhouse` or `balcony` and not on the southern hemisphere. Until now `null` kept the stored date.
 
 The response names the origin in `last_frost_date_source` and `first_frost_date_source`: `manual`, `zone` or `null` (no date, or unknown origin). In the body it is ignored.
 
@@ -470,11 +470,11 @@ The response names the origin in `last_frost_date_source` and `first_frost_date_
 | Keep a derived zone as `manual` with the same value | Two calls: first `climate_zone: ""` with `hardiness_zone: null`, then `hardiness_zone` with the zone |
 | `climate_zone` with other text | The text is stored and never becomes `hardiness_zone`; the stored zone stays |
 
-`hardiness_zone` takes only `1a` to `13b`; anything else is answered with `422`. Case and surrounding blanks do not count in either field.
+`hardiness_zone` takes only `1a` to `13b`; anything else is answered with `422`. This also applies if another value is stored from before and you send it back: leave the field out then. Case and surrounding blanks do not count in either field.
 
 Exception: if the site has no `hardiness_zone`, the hardiness traffic light reads the text in `climate_zone` and also recognises a zone number such as `7` or `USDA 7b` in it. Frost dates do not use such text.
 
-A chosen zone fills empty frost dates with its reference value and replaces earlier reference values; entered dates stay.
+A chosen zone fills empty frost dates with its reference value (only `outdoor`, `greenhouse` and `balcony` on the northern hemisphere) and replaces earlier reference values; entered dates stay.
 
 ### Soil-water balance: default and rain override (REQ-037)
 

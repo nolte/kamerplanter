@@ -200,3 +200,23 @@ def test_an_untouched_save_does_not_revert_a_parallel_derivation(db: StandardDat
     stored = db.collection(col.SITES).get("derived")
     assert (stored["climate_zone"], stored["hardiness_zone"], stored["mean_annual_minimum_c"]) == ("8a", "8a", -11.0)
     assert stored["hardiness_zone_resolved_at"].startswith("2027-01-01")
+
+
+def test_a_right_edge_is_not_written_again(db: StandardDatabase, service: SiteService) -> None:
+    before = next(iter(db.collection(col.LOCATED_IN_ZONE).find({"_from": "sites/derived"})))
+
+    _edit(service, climate_zone="7b")
+
+    assert next(iter(db.collection(col.LOCATED_IN_ZONE).find({"_from": "sites/derived"}))) == before
+
+
+@pytest.mark.parametrize("wrong", [None, "8a"], ids=["missing", "wrong zone"])
+def test_any_save_repairs_the_edge(db: StandardDatabase, service: SiteService, wrong: str | None) -> None:
+    edges = db.collection(col.LOCATED_IN_ZONE)
+    edges.truncate()
+    if wrong:
+        edges.insert({"_from": "sites/derived", "_to": f"hardiness_zones/{wrong}", "source": "manual"})
+
+    _edit(service)
+
+    assert _edges(db, "sites/derived") == [("7b", "derived_gps")]

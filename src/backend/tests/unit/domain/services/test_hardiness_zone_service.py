@@ -1,6 +1,7 @@
 """REQ-039 — unit tests for :class:`HardinessZoneService` (auto-fill + guards)."""
 
 from datetime import UTC, date, datetime
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -149,6 +150,18 @@ class TestResolveForSite:
         site_repo.update_site.assert_called_once()
         assert zone_repo.assign_site_to_zone.call_args.args == ("site1", "8a")
         assert zone_repo.assign_site_to_zone.call_args.kwargs["source"] == "manual"
+
+    @pytest.mark.parametrize("climate_zone", ["8a", ""], ids=["taken over", "derived"])
+    @pytest.mark.parametrize(
+        "fields", [{"type": "windowsill"}, {"gps_coordinates": (-33.9, 18.4)}], ids=["inside", "south"]
+    )
+    def test_a_site_the_zone_dates_do_not_describe_gets_none(self, fields: dict[str, Any], climate_zone: str) -> None:
+        service, *_ = _service(_site(climate_zone=climate_zone, **fields), [_normal()], _zone("8a"))
+
+        result = service.resolve_for_site("site1", tenant_key="t1")
+
+        assert result.hardiness_zone is not None
+        assert (result.last_frost_date_avg, result.first_frost_date_avg) == (None, None)
 
     def test_force_derives_over_a_zone_chosen_in_the_form(self) -> None:
         service, *_ = _service(_site(climate_zone="8a"), [_normal()])

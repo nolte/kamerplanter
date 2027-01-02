@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from app.common.auth import get_current_user
 from app.common.dependencies import get_site_service, get_tenant_service
+from app.common.enums import SiteType
 from app.domain.models.hardiness_zone import HardinessZone
 from app.domain.models.site import Site
 from app.domain.models.user import User
@@ -267,3 +268,58 @@ def test_a_stored_zone_outside_the_scale_stays_readable(client: TestClient, repo
     repo._sites["site_own"] = Site.model_validate(repo._sites["site_own"].model_dump() | {"hardiness_zone": "99a"})
 
     assert client.get(f"{_SITES}/site_own").json()["hardiness_zone"] == "99a"
+
+
+_PROTECTED = ["indoor", "windowsill", "grow_tent"]
+_OUTSIDE = ["outdoor", "greenhouse", "balcony"]
+_SOUTH = [-33.9, 18.4]
+
+
+@pytest.mark.parametrize(
+    ("fields", "filled"),
+    [
+        *(({"type": site_type}, False) for site_type in _PROTECTED),
+        *(({"type": site_type}, True) for site_type in _OUTSIDE),
+        ({"type": "outdoor", "gps_coordinates": _SOUTH}, False),
+    ],
+    ids=[*_PROTECTED, *_OUTSIDE, "southern hemisphere"],
+)
+def test_only_a_site_the_zone_dates_describe_gets_them(
+    client: TestClient, repo: _Repo, fields: dict[str, Any], filled: bool
+) -> None:
+    """The dates are those of the open garden in the north; the form hides them for the other types."""
+    created = client.post(_SITES, json={"name": "Neu", "climate_zone": "8a", **fields}).json()
+    repo.store(type=SiteType(fields["type"]), climate_zone="8a", gps_coordinates=fields.get("gps_coordinates"))
+    saved = _put(client, **fields)
+
+    for body in (created, saved):
+        assert body["hardiness_zone"] == "8a"
+        assert body["last_frost_date_source"] == ("zone" if filled else None)
+        assert (body["last_frost_date_avg"] is not None) is filled
+
+
+def test_a_site_moved_outside_gets_the_dates_of_its_zone(client: TestClient, repo: _Repo) -> None:
+    repo.store(type=SiteType.INDOOR, climate_zone="8a", hardiness_zone="8a")
+
+    body = _put(client, type="balcony")
+
+    assert (body["last_frost_date_avg"], body["last_frost_date_source"]) == (f"{_YEAR}-04-25", "zone")
+
+
+@pytest.mark.parametrize("fields", [{"type": "grow_tent"}, {"gps_coordinates": _SOUTH}], ids=["inside", "south"])
+@pytest.mark.parametrize("source", ["zone", "manual", None])
+def test_a_site_moved_away_loses_only_the_dates_of_its_zone(
+    client: TestClient, repo: _Repo, source: str | None, fields: dict[str, Any]
+) -> None:
+    repo.store(**_DERIVED | {"type": SiteType.OUTDOOR, "last_frost_date_source": source})
+
+    body = _put(client, **fields)
+
+    assert body["last_frost_date_avg"] == (None if source == "zone" else "2026-05-05")
+    assert body["last_frost_date_source"] == (None if source == "zone" else source)
+
+
+def test_a_cleared_date_inside_stays_empty(client: TestClient, repo: _Repo) -> None:
+    repo.store(**_DERIVED | {"type": SiteType.INDOOR, "last_frost_date_source": "manual"})
+
+    assert _put(client, type="indoor", last_frost_date_avg=None)["last_frost_date_avg"] is None
