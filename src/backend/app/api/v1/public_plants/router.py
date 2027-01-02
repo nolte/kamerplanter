@@ -10,6 +10,8 @@ from collections.abc import Collection
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
+from anyio import CapacityLimiter, to_thread
+from anyio.lowlevel import RunVar
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
@@ -42,6 +44,12 @@ Address = Annotated[
 Secret = Annotated[
     str | None, Query(alias="t", description="The secret part of the link, when it is not in the address.")
 ]
+
+#: How many looks at profiles are counted at once in this process, and how many may wait for that; one more is dropped.
+_VIEWS_AT_ONCE = 2
+_MAX_WAITING_VIEWS = 200
+#: A limiter belongs to one event loop.
+_view_queue_of_loop: RunVar[_ViewQueue] = RunVar("_view_queue_of_loop")
 
 #: Left out of the answer unless there is one.
 _EXTRAS = ("year_review", "before_after")
@@ -230,9 +238,39 @@ def refuse_longer_page(request: Request) -> Response:
     return _no_page(request, status.HTTP_404_NOT_FOUND if may_read(request) else status.HTTP_429_TOO_MANY_REQUESTS)
 
 
-def _count_view(service: PublicProfileService, identity_key: PlantIdentityKey, tenant_key: TenantKey) -> None:
+class _ViewQueue:
+    """The looks one event loop still has to count."""
+
+    def __init__(self) -> None:
+        self.limiter = CapacityLimiter(_VIEWS_AT_ONCE)
+        self.length = 0
+
+
+def _view_queue() -> _ViewQueue:
+    try:
+        return _view_queue_of_loop.get()
+    except LookupError:
+        queue = _ViewQueue()
+        _view_queue_of_loop.set(queue)
+        return queue
+
+
+def _count_now(service: PublicProfileService, identity_key: PlantIdentityKey, tenant_key: TenantKey) -> None:
     if not service.count_view(identity_key, tenant_key):
         record_uncounted_view()
+
+
+async def _count_view(service: PublicProfileService, identity_key: PlantIdentityKey, tenant_key: TenantKey) -> None:
+    """Counting may wait for a lock, so it has threads of its own and takes none that answer requests."""
+    queue = _view_queue()
+    if queue.length >= _VIEWS_AT_ONCE + _MAX_WAITING_VIEWS:
+        record_uncounted_view()
+        return
+    queue.length += 1
+    try:
+        await to_thread.run_sync(_count_now, service, identity_key, tenant_key, limiter=queue.limiter)
+    finally:
+        queue.length -= 1
 
 
 def _answer(request: Request, page: PublicPage, answer: BaseModel, left_out: Collection[str] = ()) -> Response:

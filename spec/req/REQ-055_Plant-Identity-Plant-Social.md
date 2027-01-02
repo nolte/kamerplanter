@@ -1686,7 +1686,7 @@ Festlegungen (v1.23, F-45):
 
 - Gezählt wird eine Antwort auf `GET /api/v1/public/plants/{slug}`, die das Profil zeigt, auch als `304`. Nicht gezählt werden die Link-Vorschau (`/p/{slug}`), `HEAD`, die Ereignisse, Bilder, eine Weiterleitung, eine Meldung und jedes „nicht gefunden“. Die Aufrufe des eigenen Gartens zählen mit. Ein Aufruf, den ein Browser aus seinem Zwischenspeicher beantwortet (§23.6, höchstens 60 Sekunden), erreicht den Server nicht und zählt nicht.
 - Gespeichert sind nur Tag (UTC) und Anzahl. Absender, Cookie, IP, User-Agent und Zeitpunkt werden dafür weder gespeichert noch protokolliert; das gilt auch für einen Aufruf, der sich nicht zählen ließ. Die Zugriffsprotokolle der Installation regelt §29.
-- Gezählt wird nach der Antwort. Schlägt es fehl, fehlt ein Aufruf; die Antwort ändert sich nicht. Gleichzeitige Aufrufe gehen nicht verloren, und keine Änderung am Profil bekommt wegen eines Aufrufs einen Konflikt.
+- Gezählt wird nach der Antwort, höchstens zwei Aufrufe zugleich je Prozess, damit das Zählen keine andere Anfrage aufhält. Schlägt es fehl oder warten schon 200 Aufrufe, fehlt ein Aufruf und `kp_social_views_uncounted_total` steigt; die Antwort ändert sich nicht. Sonst gehen gleichzeitige Aufrufe nicht verloren, und keine Änderung am Profil bekommt wegen eines Aufrufs einen Konflikt.
 - Ein pausiertes, gesperrtes, archiviertes oder gelöschtes Profil zählt nicht. Die bisherige Zahl bleibt beim pausierten, gesperrten und archivierten Profil lesbar und endet mit dem Profil.
 - Lesen darf, wer das Profil ändern darf (Gärtner+). Die Zahl steht in keiner anderen Antwort, auch nicht im Gartenarchiv oder in einer MCP-Antwort. Sie lässt sich von außen hochtreiben und ist keine Messgröße.
 
@@ -1694,7 +1694,7 @@ Festlegungen (v1.23, F-45):
 
 Festlegungen (v1.23, F-45):
 
-- Gezählt werden die Ereignisse `watered`, `new_leaf` und `photo_added` (Fotos der Galerie) eines Jahres in der Zeitzone des Gartens, auch nachgetragene. Ein Gießen mit Dünger zählt als `fertilized` und fehlt deshalb. Keine Tage, Orte, Mengen oder Personen.
+- Gezählt werden die Ereignisse `watered`, `new_leaf` und `photo_added` (Fotos der Galerie) eines Jahres in der Zeitzone des Gartens, auch nachgetragene und solche, die ein Wochenrückblick zusammenfasst (§12.5). Ein Gießen mit Dünger zählt als `fertilized` und fehlt deshalb. Keine Tage, Orte, Mengen oder Personen.
 - Ohne eines davon gibt es für das Jahr keine Karte.
 - **Das öffentliche Profil zeigt nur das letzte abgeschlossene Jahr**, und nur mit `show_year_review`. Wer die Zahl eines laufenden Jahres stündlich abruft, kennt den Tag jedes Gießens und damit, wann niemand zu Hause ist. Der Garten sieht auch das laufende Jahr.
 

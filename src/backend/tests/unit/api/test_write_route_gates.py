@@ -962,11 +962,11 @@ _PUBLIC_ALLOWLIST: dict[str, str] = {
     # defect anybody can repair, and that removal is what makes the exemption
     # visible here where the third question can see it.
     "auth.router.oauth_callback": "the OAuth2 redirect carries no session; it issues one (REQ-023)",
-    # REQ-055 §9.5 (#2141): whoever sees a public plant profile can report it. Not unguarded: 5 a day for each sender,
-    # 20 for each address, 200 in all; one answer for every address; a mail, and nothing stored.
     # REQ-055 PS-UX-016 (F-45): a look at a public profile is counted. Bounded by the request limits of the public page;
     # one number per profile and day, nothing about the visitor.
     "public_plants.router.get_public_plant": "a visitor without an account looks at a public profile",
+    # REQ-055 §9.5 (#2141): whoever sees a public plant profile can report it. Not unguarded: 5 a day for each sender,
+    # 20 for each address, 200 in all; one answer for every address; a mail, and nothing stored.
     "public_plants.router.report_public_plant": "a visitor without an account reports a public profile",
 }
 
