@@ -18,6 +18,14 @@ import { gardenLinkTarget } from '@/routes/gardenLinks';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { loadMyTenants } from '@/store/slices/tenantSlice';
 
+/**
+ * Kept in the history entry, which survives a reload also where the browser refuses `localStorage`: the garden this
+ * address has already switched to. Without it a choice the browser does not keep would end in the same question again.
+ */
+interface SwitchedState {
+  switchedTo?: string;
+}
+
 interface GardenNoticeProps {
   title: string;
   testId: string;
@@ -41,7 +49,8 @@ function GardenNotice({ title, testId, children, actions }: GardenNoticeProps) {
  * `/t/:slug/*` — an address that names a garden (#3518): a printed plant label, a link of an MCP tool.
  *
  * The garden that is selected already passes straight on. Another garden of the person is switched to only after a
- * question, because the switch changes what every page shows. A garden the person does not belong to and one that does
+ * question, because the switch changes what every page shows. The switch loads this address anew, so the target opens
+ * only once the garden really is the selected one. A garden the person does not belong to and one that does
  * not exist get the same answer: the page knows only the person's own gardens and asks the server about no other.
  */
 export default function GardenLinkPage() {
@@ -60,7 +69,7 @@ export default function GardenLinkPage() {
 
   if (target === null) return <NotFoundPage />;
 
-  // While switching, the new garden is selected already, but the page is about to load anew on the target.
+  // While switching, the new garden is selected already, but the page is about to load anew.
   if (isLightMode || (!switching && activeTenant?.slug === slug)) {
     return <Navigate to={target} replace />;
   }
@@ -74,7 +83,12 @@ export default function GardenLinkPage() {
   }
 
   const homeButton = (
-    <Button variant="outlined" onClick={goHome} sx={{ minHeight: 48 }} data-testid="garden-link-home">
+    <Button
+      variant="outlined"
+      onClick={goHome}
+      sx={{ minHeight: 48 }}
+      data-testid="garden-link-home"
+    >
       {t(isKiosk ? 'pages.kiosk.home' : 'pages.error.backHome')}
     </Button>
   );
@@ -89,7 +103,7 @@ export default function GardenLinkPage() {
           <>
             {activeTenant && (
               <Button
-                variant="contained"
+                variant="outlined"
                 onClick={() => navigate(target, { replace: true })}
                 sx={{ minHeight: 48 }}
                 data-testid="garden-link-open-here"
@@ -102,8 +116,10 @@ export default function GardenLinkPage() {
         }
       >
         <Typography>{t('pages.tenants.gardenLink.unknownMessage')}</Typography>
-        {/* The kiosk shell has no garden switcher to point at. */}
-        {activeTenant && !isKiosk && <Typography>{t('pages.tenants.gardenLink.renamedHint')}</Typography>}
+        {/* Only where there is another garden to select; the kiosk shell has no garden switcher to point at. */}
+        {myTenants.length > 1 && !isKiosk && (
+          <Typography>{t('pages.tenants.gardenLink.renamedHint')}</Typography>
+        )}
       </GardenNotice>
     );
   }
@@ -121,9 +137,25 @@ export default function GardenLinkPage() {
     );
   }
 
-  const handleSwitch = () => {
+  if (!switching && (location.state as SwitchedState | null)?.switchedTo === garden.slug) {
+    return (
+      <GardenNotice
+        title={t('pages.tenants.gardenLink.failedTitle')}
+        testId="garden-link-failed"
+        actions={homeButton}
+      >
+        <Typography>
+          {t('pages.tenants.gardenLink.failedMessage', { name: garden.name })}
+        </Typography>
+      </GardenNotice>
+    );
+  }
+
+  const handleSwitch = async () => {
     setSwitching(true);
-    void switchGarden(dispatch, garden.slug, target);
+    const state: SwitchedState = { switchedTo: garden.slug };
+    await navigate(location, { replace: true, state });
+    await switchGarden(dispatch, garden.slug);
   };
 
   return (
@@ -134,7 +166,7 @@ export default function GardenLinkPage() {
         title={t('pages.tenants.gardenLink.switchTitle', { name: garden.name })}
         message={t('pages.tenants.gardenLink.switchMessage', { name: garden.name })}
         confirmLabel={t('pages.tenants.gardenLink.switchConfirm')}
-        onConfirm={handleSwitch}
+        onConfirm={() => void handleSwitch()}
         onCancel={goHome}
         loading={switching}
         requiresConnectivity

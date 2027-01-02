@@ -1179,6 +1179,8 @@
         "kioskMessage": "This link belongs to the garden “{{name}}”. In kiosk mode the selected garden is fixed. Leave kiosk mode, then open the link again.",
         "unknownTitle": "Garden not found",
         "unknownMessage": "There is no garden at this address that you are a member of. It may have been renamed or deleted, or you are not a member there.",
+        "failedTitle": "Garden not switched",
+        "failedMessage": "Switching to the garden “{{name}}” did not work. Your browser may not store data for this site, for example in private mode. Allow storing data, then open the link again.",
         "renamedHint": "Was your garden renamed? Select it in the garden switcher at the top, then open the link there.",
         "openInGarden": "Open in “{{name}}”"
       },

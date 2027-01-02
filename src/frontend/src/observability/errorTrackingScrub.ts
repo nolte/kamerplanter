@@ -117,15 +117,23 @@ function looksLikeKey(segment: string): boolean {
   return /\d/.test(segment) || UUID.test(segment) || (segment.length >= 24 && !WORDS.test(segment));
 }
 
+/** The router ignores the case of a route's words: `/T/<garden>` is `/t/<garden>`. */
+function sameWord(part: string, segment: string): boolean {
+  return part.toLowerCase() === segment.toLowerCase();
+}
+
 function maskFrontendRoute(segments: string[]): string[] | null {
   for (const route of ROUTE_SEGMENTS) {
     if (route[route.length - 1] === '*') {
       const head = route.slice(0, -1);
-      if (segments.length <= head.length || head[0] !== segments[0]) continue;
-      return [...head, ...maskSegments(segments.slice(head.length))];
+      if (segments.length <= head.length || !sameWord(head[0]!, segments[0]!)) continue;
+      return [
+        ...head.map((part, i) => (part.startsWith(':') ? part : segments[i]!)),
+        ...maskSegments(segments.slice(head.length)),
+      ];
     }
     if (segments.length !== route.length) continue;
-    if (route.every((part, i) => part.startsWith(':') || part === segments[i])) {
+    if (route.every((part, i) => part.startsWith(':') || sameWord(part, segments[i]!))) {
       return route.map((part, i) => (part.startsWith(':') ? part : segments[i]!));
     }
   }
@@ -151,7 +159,7 @@ function maskSegments(parts: string[]): string[] {
   return (
     (parts[0] === 'api' ? null : maskFrontendRoute(parts)) ??
     parts.map((segment, i) => {
-      const previous = i > 0 ? parts[i - 1]! : undefined;
+      const previous = i > 0 ? parts[i - 1]!.toLowerCase() : undefined;
       if (
         previous !== undefined &&
         segment !== '' &&

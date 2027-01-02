@@ -3,7 +3,7 @@ import { switchTenant } from '@/store/slices/tenantSlice';
 import { clearOfflineData } from '@/pwa/offlineData';
 
 /**
- * Select another garden and load the app anew, on *path* or on the page that is open.
+ * Select another garden and load the page that is open anew.
  *
  * Explicit non-goal (#1091 A-4 AC 5): cache invalidation per slice. The switch changes what *every* tenant-aware
  * request means - the `/t/{slug}/` path of `tenantClient` and, since #1091, the `X-Active-Tenant` header the
@@ -18,15 +18,11 @@ import { clearOfflineData } from '@/pwa/offlineData';
  * previous garden's unsent entries stay bound to it and are sent when the user returns there (UI-NFR-012
  * R-050/R-051) - nothing is lost, nothing is shown in the new garden.
  */
-export async function switchGarden(dispatch: AppDispatch, slug: string, path?: string): Promise<void> {
+export async function switchGarden(dispatch: AppDispatch, slug: string): Promise<void> {
   dispatch(switchTenant(slug));
   await clearOfflineData();
-  if (path !== undefined) {
-    // `replace`: Back does not return to the address that asked for the switch.
-    window.location.replace(path);
-    return;
-  }
   // REQ-045 §3.10: the other garden has no dashboard at the address of this one's.
-  if (window.location.pathname.startsWith('/dashboard/')) window.history.replaceState(null, '', '/dashboard');
+  if (window.location.pathname.startsWith('/dashboard/'))
+    window.history.replaceState(null, '', '/dashboard');
   window.location.reload();
 }

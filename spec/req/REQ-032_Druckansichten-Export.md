@@ -159,7 +159,7 @@ Dokumentation: Bedienung in `docs/de/user-guide/garden-plan.md` (Abschnitt „Pl
 
 #### 2.7.1 Adressen mit Garten in der Oberfläche (#3518)
 
-Die Seiten der Oberfläche nennen den Garten nicht in der Adresse, er wird im Garten-Umschalter gewählt. Für Links von außen (Etiketten, Werkzeuge des MCP-Servers, REQ-033 §2.6) gibt es die Route `/t/{slug}/{pfad}`:
+Die Seiten der Oberfläche nennen den Garten nicht in der Adresse, er wird in der Gartenauswahl gewählt. Für Links von außen (Etiketten, Werkzeuge des MCP-Servers, REQ-033 §2.6) gibt es die Route `/t/{slug}/{pfad}`:
 
 - `/t/{slug}/plants/{key}` öffnet die Detailseite der Pflanze. Jeder andere Pfad führt auf denselben Pfad ohne `/t/{slug}`. Query und Fragment bleiben erhalten.
 - Gefolgt wird nur Pfaden der App. Ein anderer Host, ein Backslash oder ein zweiter Garten in der Adresse (`/t/a/t/b`) ergibt „Seite nicht gefunden“.
@@ -167,11 +167,11 @@ Die Seiten der Oberfläche nennen den Garten nicht in der Adresse, er wird im Ga
 | Lage | Verhalten |
 |------|-----------|
 | Garten ist gewählt | Weiterleitung ohne Rückfrage und ohne eigenen Eintrag im Browser-Verlauf |
-| Anderer Garten der Person | Ein Dialog nennt den Garten und fragt. Nach der Bestätigung läuft derselbe Wechsel wie im Garten-Umschalter, danach öffnet sich das Ziel. Abbrechen behält den Garten und führt zum Dashboard. |
+| Anderer Garten der Person | Ein Dialog nennt den Garten und fragt. Nach der Bestätigung läuft derselbe Wechsel wie in der Gartenauswahl. Danach lädt die Adresse neu und wird noch einmal geprüft; erst wenn der Garten wirklich gewählt ist, öffnet sich das Ziel. Behält der Browser die Wahl nicht (gesperrter Speicher), erscheint eine Meldung statt einer neuen Frage. Abbrechen behält den Garten und führt zum Dashboard. |
 | Kein Mitglied, oder Garten unbekannt | In beiden Fällen dieselbe Meldung. Die Oberfläche kennt nur die eigenen Gärten der Person und fragt den Server nicht nach anderen. |
 | Nicht angemeldet | Anmeldung, danach zurück zur Adresse (UI-NFR-014 R-009/R-010) |
 | Light-Modus (REQ-027) | Öffnet direkt, gleich welchen Garten die Adresse nennt |
-| Kiosk-Modus (UI-NFR-019), anderer Garten | Kein Wechsel, sondern ein Hinweis: Die Kiosk-Oberfläche hat keinen Garten-Umschalter für den Rückweg. |
+| Kiosk-Modus (UI-NFR-019), anderer Garten | Kein Wechsel, sondern ein Hinweis: Die Kiosk-Oberfläche hat keine Gartenauswahl für den Rückweg. |
 
 - **Ungespeicherte Eingaben:** Führt der Link aus der App heraus von einem Formular weg, fragt zuerst der Schutz vor ungespeicherten Änderungen.
 - **Umbenannter Garten:** Der Slug folgt dem Namen (REQ-024). Ältere Etiketten nennen den alten Slug und ergeben die Meldung für einen unbekannten Garten. Sie bietet an, den Eintrag im gerade gewählten Garten zu öffnen; so bleibt das Etikett nutzbar. Vergibt später ein anderer Garten der Person denselben Slug, fragt der Dialog nach diesem Garten, und die Pflanze wird dort nicht gefunden.

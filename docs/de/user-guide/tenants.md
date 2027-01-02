@@ -36,7 +36,7 @@ Wenn du Mitglied in mehreren Tenants bist, siehst du in der Navigationsleiste ei
 2. Es öffnet sich ein Dropdown mit all deinen Tenants
 3. Klicke auf den gewünschten Tenant — die Ansicht wechselt sofort
 
-Der aktuell aktive Tenant ist in der Navigationsleiste hervorgehoben. Die URL enthält den Tenant-Slug: `/t/gruene-oase/standorte/...`
+Der aktuell aktive Tenant ist in der Navigationsleiste hervorgehoben. Die Adresse im Browser nennt den Tenant nicht. Willst du jemandem einen Link in einen bestimmten Garten geben, setze `/t/` und den Kurznamen des Gartens davor, zum Beispiel `/t/gruene-oase/standorte/sites`. Ist beim Öffnen ein anderer Garten gewählt, fragt Kamerplanter vor dem Wechsel. So funktionieren auch die QR-Codes auf [Pflanzen-Etiketten](print-export.md).
 
 ---
 

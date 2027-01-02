@@ -178,7 +178,7 @@ Im unteren Bereich des Dialogs siehst du eine schematische Vorschau einer Karte 
     Wenn du im Homeoffice oder unterwegs scannen möchtest, muss deine Kamerplanter-Instanz öffentlich erreichbar sein oder über ein VPN verbunden sein.
 
 ??? question "Ich habe meinen Garten umbenannt. Gelten die alten Etiketten noch?"
-    Ja, mit einem Zwischenschritt. Mit dem Namen ändert sich die Adresse des Gartens, deshalb meldet Kamerplanter beim Scannen „Garten nicht gefunden“. Tippe auf **In „…“ öffnen**, um die Pflanze im gewählten Garten zu öffnen. Ist dort ein anderer Garten gewählt, wähle zuerst den richtigen im Garten-Umschalter. Neu gedruckte Etiketten öffnen die Pflanze wieder direkt.
+    Ja, mit einem Zwischenschritt. Mit dem Namen ändert sich die Adresse des Gartens, deshalb meldet Kamerplanter beim Scannen „Garten nicht gefunden“. Tippe auf **In „…“ öffnen**, um die Pflanze im gewählten Garten zu öffnen. Ist dort ein anderer Garten gewählt, wähle zuerst den richtigen in der Gartenauswahl. Neu gedruckte Etiketten öffnen die Pflanze wieder direkt.
 
 ??? question "Kamerplanter findet die Pflanze nach dem Scannen nicht"
     Die Pflanze wurde gelöscht oder gehört zu einem anderen Garten. Eine Pflanze, die du nur als entfernt markiert hast, öffnet sich weiterhin.

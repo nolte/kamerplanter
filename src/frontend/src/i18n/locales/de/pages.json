@@ -1179,7 +1179,9 @@
         "kioskMessage": "Dieser Link gehört zum Garten „{{name}}“. Im Kiosk-Modus bleibt der Garten fest gewählt. Verlasse den Kiosk-Modus und öffne den Link dann noch einmal.",
         "unknownTitle": "Garten nicht gefunden",
         "unknownMessage": "Unter dieser Adresse gibt es keinen Garten, in dem du Mitglied bist. Vielleicht wurde er umbenannt oder gelöscht, oder du bist dort nicht Mitglied.",
-        "renamedHint": "Wurde dein Garten umbenannt? Wähle ihn oben im Garten-Umschalter und öffne den Link dann dort.",
+        "failedTitle": "Garten nicht gewechselt",
+        "failedMessage": "Der Wechsel zum Garten „{{name}}“ hat nicht geklappt. Vielleicht speichert dein Browser für diese Seite keine Daten, zum Beispiel im privaten Modus. Erlaube das Speichern und öffne den Link dann noch einmal.",
+        "renamedHint": "Wurde dein Garten umbenannt? Wähle ihn oben in der Gartenauswahl und öffne den Link dann dort.",
         "openInGarden": "In „{{name}}“ öffnen"
       },
       "selectTenant": "Garten wählen",
