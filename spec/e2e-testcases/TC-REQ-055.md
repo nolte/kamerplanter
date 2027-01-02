@@ -2,7 +2,7 @@
 req_id: REQ-055
 title: Plant Identity / Plant Social (Profil, Verlauf, Link teilen, Mastodon verknüpfen, Freigabe, Garten-Konto, Betrieb)
 category: Pflanzen-Profil & Social
-test_count: 50
+test_count: 51
 coverage_areas:
   - Profil anlegen im Link-Pfad (Leerer Zustand, 3 Schritte, Vorschau, Link kopieren, Haushalts-Default, Anstoß)
   - Verlauf mit Herkunftssymbolen, Foto zum Profil, Wochenrückblick
@@ -17,7 +17,7 @@ coverage_areas:
   - Garten-Konto im Organisations-Mandanten (Governance Leitung, Austritt)
   - Betrieb (ohne Social-Feature, Kill-Switch, Light-Modus)
 generated: "2026-10-04"
-version: "1.6"
+version: "1.7"
 ---
 
 # Testfälle REQ-055: Plant Identity / Plant Social
@@ -499,18 +499,22 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P3
 **Category**: Anzeige / Privatsphäre
 **Preconditions**:
-- Mona mit Profil „Jeder mit dem Link"; Link wird vor dem Test dreimal aus dem zweiten Kontext aufgerufen
+- Lena (Gärtnerin) und Ben (Beobachter) im selben Garten; Mona mit neuem Profil „Jeder mit dem Link"
 
 **Testschritte**:
-1. Lena öffnet den Tab „Profil" und liest die Karte
-2. Der Test öffnet im zweiten Kontext das Profil und blättert nach unten zur Fußzeile
+1. Der Test öffnet den Link dreimal im zweiten Kontext und blättert nach unten zur Fußzeile
+2. Lena öffnet den Tab „Profil" und liest die Karte (`identity-view-count`)
+3. Ben öffnet den Tab „Profil"
+4. Lena pausiert das Profil; der Test lädt den Link neu; Lena lädt den Tab neu
 
 **Erwartete Ergebnisse**:
-- Lenas Karte zeigt „Dein Profil wurde 3-mal angesehen"
-- Auf dem öffentlichen Profil steht kein Aufrufzähler und keine Angabe zu Besuchern
+- Schritt 1: Auf dem öffentlichen Profil steht kein Aufrufzähler und keine Angabe zu Besuchern
+- Schritt 2: Lenas Karte zeigt „Dein Profil wurde 3-mal angesehen". Der Hilfetext sagt, dass auch eigene Aufrufe zählen, die Vorschau im Messenger nicht, und dass nichts über die Besucher gespeichert wird
+- Schritt 3: Ben sieht keine Aufrufzahl
+- Schritt 4: Die Zahl bleibt 3
 
 **Nachbedingungen**:
-- Keine Änderung
+- Profil pausiert
 
 **Tags**: [req055, ps-ux-016, aufrufzaehler, lena, desktop, abgeleitet]
 
@@ -524,17 +528,18 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P3
 **Category**: Anzeige / Opt-in
 **Preconditions**:
-- Mona mit Profil; im laufenden Jahr 14× gegossen, 2 neue Blätter, 5 Fotos; kein Mastodon
+- Mona mit Profil „Jeder mit dem Link"; im letzten Jahr 14× gegossen, 2 neue Blätter, 5 Fotos; im laufenden Jahr 3× gegossen; kein Mastodon
 
 **Testschritte**:
-1. Lena öffnet den Tab „Profil" und liest die Karte „Jahresrückblick"
-2. Lena schaltet „Auf dem Profil zeigen" ein
-3. Im zweiten Kontext lädt der Test das Profil neu
+1. Lena öffnet den Tab „Profil" und liest die Karte „Jahresrückblick" (`identity-year-review`) für das laufende und das letzte Jahr
+2. Im zweiten Kontext lädt der Test das Profil
+3. Lena schaltet „Auf dem Profil zeigen" ein; der Test lädt das Profil neu
 
 **Erwartete Ergebnisse**:
-- Die Karte lautet sinngemäß „Mona wurde 2026 14× gegossen, hat 2 neue Blätter bekommen und 5 Fotos gesammelt"
-- Vor dem Einschalten fehlt die Karte auf dem Profil; danach ist sie dort sichtbar
-- Die Karte enthält nur Zahlen, keine Orte, keine Notizen
+- Schritt 1: Die Karte des letzten Jahres lautet sinngemäß „Mona wurde {Jahr} 14× gegossen, hat 2 neue Blätter bekommen und 5 Fotos gesammelt", die des laufenden nennt 3×. Die Karte sagt, dass das Profil nur das letzte ganze Jahr zeigt
+- Schritt 2: Auf dem Profil fehlt der Rückblick
+- Schritt 3: Auf dem Profil steht der Rückblick des letzten Jahres, nichts zum laufenden
+- Die Karte enthält nur Zahlen, keine Tage, keine Orte, keine Notizen
 
 **Nachbedingungen**:
 - Jahresrückblick auf dem Profil sichtbar
@@ -551,20 +556,22 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P3
 **Category**: Anzeige / Opt-in
 **Preconditions**:
-- Mona mit Profil; zwei auf dem Profil gezeigte Fotos im Abstand von einem Jahr
+- Mona mit Profil „Jeder mit dem Link"; zwei auf dem Profil gezeigte Fotos im Abstand von einem Jahr (Aufnahmetag am Foto eingetragen) und ein noch älteres, das auf „Nur in diesem Garten“ steht
 
 **Testschritte**:
-1. Lena öffnet den Tab „Verlauf" und betrachtet den Vergleich
-2. Lena schaltet „Auf dem Profil zeigen" ein
-3. Im zweiten Kontext lädt der Test das Profil neu
+1. Lena öffnet den Tab „Verlauf" und betrachtet den Vergleich (`identity-before-after`)
+2. Im zweiten Kontext lädt der Test das Profil
+3. Lena schaltet „Auf dem Profil zeigen" ein; der Test lädt das Profil neu
+4. Lena stellt das ältere gezeigte Foto im Verlauf auf „Nur in diesem Garten“; der Test lädt das Profil neu
 
 **Erwartete Ergebnisse**:
-- Der Verlauf zeigt „vor einem Jahr / heute" mit dem ältesten und dem neuesten gezeigten Foto
-- Auf dem Profil erscheint der Vergleich erst nach dem Einschalten; es werden nur Fotos gezeigt, die Lena gezeigt hat
-- Mit weniger als zwei gezeigten Fotos fehlt der Vergleich
+- Schritt 1: Der Verlauf zeigt das ältere und das neuere gezeigte Foto mit ihrem Tag nebeneinander, nicht das interne
+- Schritt 2: Auf dem Profil fehlt der Vergleich
+- Schritt 3: Auf dem Profil stehen dieselben zwei Fotos nebeneinander
+- Schritt 4: Der Vergleich fehlt auf dem Profil und im Verlauf: Ein Foto allein ist kein Vergleich, zwei Fotos desselben Tages auch nicht
 
 **Nachbedingungen**:
-- Vergleich auf dem Profil sichtbar
+- Vergleich eingeschaltet, ohne Paar
 
 **Tags**: [req055, ps-ux-018, vorher-nachher, lena, desktop, abgeleitet]
 
@@ -1596,6 +1603,31 @@ Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schr
 
 ---
 
+### TC-055-051: „Foto zum Profil", wenn eigene Fotos nicht sofort erscheinen
+
+**Requirement**: REQ-055 §26 PS-UX-031, §12.2 PS-SOC-004a (F-45)
+**PS-ACC**: abgeleitet aus PS-ACC-085
+**Gerät**: Smartphone 390 × 844
+**Priority**: P2
+**Category**: Alternativer Ablauf
+**Preconditions**:
+- Lena, Mona mit Profil „Jeder mit dem Link"; „Neue eigene Fotos und Meilensteine sofort zeigen" ist aus; Kamera im Test durch Bilddatei ersetzt
+
+**Testschritte**:
+1. Lena tippt „Foto zum Profil" (`photo-to-profile`), nimmt ein Foto auf und tippt „Zeigen"
+2. Im zweiten Kontext lädt der Test das Profil neu
+3. Lena pausiert das Profil und wiederholt Schritt 1
+
+**Erwartete Ergebnisse**:
+- Schritt 2: Das Foto steht auf dem Profil; die Einstellung bleibt aus, und kein anderes Foto ist dazugekommen
+- Schritt 3: Das Foto ist in der Galerie, und die Oberfläche sagt, dass es auf dem Profil gerade nicht zu sehen ist
+
+**Nachbedingungen**: Profil pausiert
+
+**Tags**: [req055, ps-ux-031, foto-zum-profil, lena, smartphone]
+
+---
+
 ## Abdeckungs-Matrix
 
 | PS-ACC / PS-UX | Kriterium (Kurzform) | Testfälle |
@@ -1652,6 +1684,7 @@ Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schr
 | PS-UX-016 | Aufrufzähler | TC-055-014 |
 | PS-UX-017 | Jahresrückblick | TC-055-015 |
 | PS-UX-018 | Vorher/Nachher | TC-055-016 |
+| PS-UX-031 | Foto zum Profil | TC-055-007, TC-055-051 |
 | PS-UX-019 | Messenger-Vorschau | TC-055-012, TC-055-013 |
 
 ## Nicht abgedeckte Akzeptanzkriterien

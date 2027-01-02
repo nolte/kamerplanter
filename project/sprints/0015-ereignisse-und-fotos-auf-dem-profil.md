@@ -1,7 +1,7 @@
 ---
 number: 15
-status: planned
-started: null
+status: active
+started: 2027-01-02
 ended: null
 value_statement: Wer ein Profil hat, bestimmt je Ereignis, ob es dort erscheint, und ein eben aufgenommenes Foto steht mit zwei Taps auf dem Profil.
 artifact_ref: null
@@ -37,8 +37,8 @@ abgeschlossen ist; F-44 braucht außerdem den Verlauf-Tab aus Sprint 10
 
 ## Features
 
-- [F-44](../features/profile-event-visibility.md) — status: ready
-- [F-45](../features/profile-extras.md) — status: ready
+- [F-44](../features/profile-event-visibility.md) — status: in_progress
+- [F-45](../features/profile-extras.md) — status: in_progress
 
 ## Out of scope
 

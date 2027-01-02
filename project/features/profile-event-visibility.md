@@ -1,7 +1,7 @@
 ---
 id: F-44
 title: Was auf dem Profil erscheint
-status: ready
+status: in_progress
 roadmap_item: R-24
 sprint: 15
 created: 2026-12-26

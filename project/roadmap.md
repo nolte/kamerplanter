@@ -572,7 +572,7 @@ Grundlage ist REQ-055 (jetzt v1.6); kein project/requirements-Artefakt. -->
 (project/sprints/0014-pflanzenprofil-mit-link-teilen.md, F-39 → F-40 → F-41 → F-42 → F-43,
 verifies_sprint_value: F-43 acceptance-1) und Sprint 15
 (project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md, F-44 → F-45,
-verifies_sprint_value: F-44 acceptance-1), beide status planned. Die Features F-39 bis F-45
+verifies_sprint_value: F-44 acceptance-1; aktiv seit 2027-01-02). Die Features F-39 bis F-45
 sind nach den Konsistenzläufen vom 2026-12-26 (feature-consistency-reviewer) und den
 Betreiberentscheidungen der zweiten Runde vom selben Tag (Issues #2140/#2141) ready und
 tragen ihren Sprint. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
