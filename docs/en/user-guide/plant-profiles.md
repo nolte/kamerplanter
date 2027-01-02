@@ -22,7 +22,7 @@ In the **Profile** tab you give a plant a page of its own and share it by link, 
 3. Check the name. This is what the plant is called on the profile; nothing changes in your garden. Below it you choose how the plant sounds: **First person** or **matter-of-fact**. This applies as soon as the plant tells something on its profile; until then Kamerplanter remembers your choice.
 4. Choose a level under **Who may see this?**.
 5. Look at the preview. Nothing is saved up to here.
-6. Choose **Copy link** or **Share**. This saves the profile. If it stays in your garden, the button is called **Save** and there is no link.
+6. Choose **Copy link** or **Share**. This saves the profile, and from now on the people you chose can see it. If it stays in your garden, the button is called **Save** and there is no link.
 
 The profile starts with the cover photo of the plant. Your photos, the waterings and everything else from the [history](plant-timeline.md) stay in your garden.
 
@@ -38,7 +38,7 @@ The profile starts with the cover photo of the plant. Your photos, the waterings
 
 The third level is under **More options**. With **Change** next to the level you choose another one at any time.
 
-**Others see:** name, species, cultivar, "Since 2024", your description, and the pictures and links you choose. **They never see:** where you live, sensor readings, fertilizer, notes and your name. The profile shows a place only if you enter one yourself.
+**Others see:** name, species, cultivar, "Since 2024", your texts, and the pictures and links you choose. **They never see:** sensor readings, fertilizer and notes. Your name and where you live appear only if you enter them yourself.
 
 !!! tip "Look through your photos"
     Photos may show windows, street signs or people. Kamerplanter removes capture data such as the place where a photo was taken, but not what is in the picture.
@@ -61,7 +61,7 @@ Profiles of cannabis plants stay in the garden, because advertising cannabis is 
 - **Share** opens the share menu of your device. If there is none, the link is copied.
 - **View profile** opens the page as others see it.
 
-When you share a link of the level **Anyone with the link** for the first time, Kamerplanter asks: **This is how the link looks in WhatsApp — ok?** With **Yes, ok** the name, description and photo are already in the chat. With **Just the link** only the address is there.
+When you share a link of the level **Anyone with the link**, Kamerplanter asks until you allow it: **This is how the link looks in WhatsApp — ok?** With **Yes, ok** the name, description and photo are already in the chat. With **Just the link** only the address is there. Under **Your link** you change this at any time with **Show name and photo in chats**. What was sent already does not change.
 
 ---
 
@@ -91,14 +91,15 @@ Under **More** you find:
 The tab gives the reason:
 
 - **"You chose …, but at the moment only your garden sees the profile."** Profiles were switched off in your installation for a while, or your garden came from an archive. Choose **Confirm again**.
-- **The profile is blocked.** The person who runs your installation did that. Contact them.
+- **The profile is blocked.** The person who runs your installation did that. Contact them. The block also holds for a new profile of the same plant.
 - **The profile is paused.** Choose **Show again**.
+- **"We do not know whether this was saved."** The connection broke while saving. Choose **Look again**, and the tab shows the level that is saved.
 
 ---
 
 ## The hint about the profile
 
-When a plant has a photo or has been watered, its page tells you once that it can have a profile. With **Not now** the hint disappears for this plant, on all your devices. If it has a profile, the hint does not appear.
+When a plant has a photo or has been watered, its page tells you that it can have a profile. The hint stays until you dismiss it or the plant has a profile. With **Not now** the hint disappears for this plant, on all your devices. Where the profile could not be shared, the hint does not appear at all: for cannabis, when your installation shows no public profiles, and when an earlier profile of the plant was blocked.
 
 If you run the installation, you switch the hint off completely with `SOCIAL_NUDGE_ENABLED=false` ([Environment variables](../reference/environment-variables.md)).
 

@@ -720,7 +720,7 @@ Diese Variablen aktivieren den Browser-Push-Benachrichtigungskanal (`channel_key
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|----------|---------|--------------|
 | `PWA_CACHING_ENABLED` | `true` | Nein | Notschalter für den Service Worker des Frontends. Wird zur Laufzeit über `runtime-config.js` eingespeist. Mit `false` registriert die App keinen Service Worker mehr, meldet einen bereits installierten ab und löscht seine Caches und die lokale Datenbank des Browsers. Web-Push-Benachrichtigungen fallen damit ebenfalls weg, bis du den Schalter wieder auf `true` stellst. |
-| `SOCIAL_NUDGE_ENABLED` | `true` | Nein | Ob die App einmal darauf hinweist, dass eine Pflanze ein [Profil](../user-guide/plant-profiles.md) haben kann, sobald es ein Foto von ihr gibt oder sie gegossen wurde. Wird zur Laufzeit über `runtime-config.js` eingespeist und gehört an den Frontend-Container. Mit `false` erscheint der Hinweis nie; der Tab „Profil“ bleibt. |
+| `SOCIAL_NUDGE_ENABLED` | `true` | Nein | Ob die App darauf hinweist, dass eine Pflanze ein [Profil](../user-guide/plant-profiles.md) haben kann, sobald es ein Foto von ihr gibt oder sie gegossen wurde. Der Hinweis bleibt, bis man ihn abweist oder die Pflanze ein Profil hat. Wird zur Laufzeit über `runtime-config.js` eingespeist und gehört an den Frontend-Container. Mit `false` erscheint der Hinweis nie; der Tab „Profil“ bleibt. |
 
 ### Schlüsselpaar generieren
 

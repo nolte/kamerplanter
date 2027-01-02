@@ -147,7 +147,7 @@ sind je Fall frisch zu erzeugen.
 **Erwartete Ergebnisse**:
 - Der Beispielsatz wechselt mit dem Umschalter zwischen Ich-Ton und sachlicher Fassung
 - Vorne stehen „Nur in diesem Garten" (vorgewählt) und „Jeder mit dem Link"; „Für alle im Netz auffindbar" ist nicht sichtbar, sondern erst unter „Mehr Optionen"
-- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nicht drin." und „Das sehen andere: Name, Art, Sorte, ‚Seit {Jahr}', deine Beschreibung, Fotos und Meilensteine, die du zeigst. Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben."
+- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, ‚Seit {Jahr}', deine Texte und die Bilder und Links, die du auswählst. Das sehen sie nie: Sensorwerte, Dünger, Notizen." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben."
 - Beim ersten Mal erscheint einmalig: „Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Schau kurz drüber." ohne Pflicht-Kästchen
 - Die Vorschau zeigt Lenas eigenes Foto von Mona, vor dem Speichern
 - Die Adresse ist nicht sichtbar (nur unter „Mehr")
@@ -190,7 +190,7 @@ sind je Fall frisch zu erzeugen.
 
 ---
 
-### TC-055-004: Anstoß nach dem ersten Foto — einmalig und abweisbar
+### TC-055-004: Anstoß nach dem ersten Foto — abweisbar, und nur wo sich das Profil teilen lässt
 
 **Requirement**: REQ-055 §25.3 PS-UX-014
 **PS-ACC**: abgeleitet aus PS-UX-014
@@ -198,7 +198,7 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P3
 **Category**: Hinweis / Einmaligkeit
 **Preconditions**:
-- Lena mit Pflanze „Mona" ohne Profil, noch keinen Anstoß abgewiesen; Anstoß-Funktion beim Betreiber eingeschaltet (Standard)
+- Lena mit Pflanze „Mona" ohne Profil, noch keinen Anstoß abgewiesen; Anstoß-Funktion und öffentliche Profile beim Betreiber eingeschaltet; Mona ist keine Cannabis-Pflanze
 
 **Testschritte**:
 1. Lena lädt ein erstes Foto für Mona hoch

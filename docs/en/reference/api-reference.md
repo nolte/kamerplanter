@@ -1194,8 +1194,8 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | three free addresses | grower |
 | `GET` | `/plant-instances/{key}/identity` | the plant's profile | viewer |
 | `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out). With `display_name` also before the plant has a profile | viewer |
-| `GET` | `/plant-instances/{key}/identity/start` | what a new profile starts with: name, "since", number of photos and waterings (`null` when counting takes too long) and whether a level above the garden is possible. At most 30 requests a minute | viewer |
-| `GET` | `/plant-instances/{key}/identity/nudge` | whether the app should point the person to the profile (`is_due`) | viewer |
+| `GET` | `/plant-instances/{key}/identity/start` | what a new profile starts with: name, "since", number of photos and waterings (`null` when counting takes too long) and, in `visibility_restriction`, why no level above the garden is possible: as below, plus `operator_blocked` when an earlier profile of the plant was blocked. At most 30 requests a minute | viewer |
+| `GET` | `/plant-instances/{key}/identity/nudge` | whether the app should point the person to the profile (`is_due`); only where the profile could be shared | viewer |
 | `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | do not point to it again (`204`); holds for the account and this plant. An API key restricted to one garden gets `403` | grower |
 | `POST` | `/plant-instances/{key}/identity` | create a profile (`201`); every field is optional | grower |
 | `PATCH` | `/plant-instances/{key}/identity` | change only the fields sent; `null` empties a field that can be empty | grower |

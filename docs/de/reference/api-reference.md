@@ -1194,8 +1194,8 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | drei freie Adressen | Gärtner |
 | `GET` | `/plant-instances/{key}/identity` | Profil der Pflanze | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`). Mit `display_name` auch, bevor die Pflanze ein Profil hat | Betrachter |
-| `GET` | `/plant-instances/{key}/identity/start` | womit ein neues Profil beginnt: Name, „Seit“, Zahl der Fotos und Gießvorgänge (`null`, wenn das Zählen zu lange dauert) und ob eine Stufe über dem Garten möglich ist. Höchstens 30 Abrufe je Minute | Betrachter |
-| `GET` | `/plant-instances/{key}/identity/nudge` | ob die App die Person auf das Profil hinweisen soll (`is_due`) | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/start` | womit ein neues Profil beginnt: Name, „Seit“, Zahl der Fotos und Gießvorgänge (`null`, wenn das Zählen zu lange dauert) und mit `visibility_restriction`, warum keine Stufe über dem Garten möglich ist: wie unten, dazu `operator_blocked`, wenn ein früheres Profil der Pflanze gesperrt wurde. Höchstens 30 Abrufe je Minute | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/nudge` | ob die App die Person auf das Profil hinweisen soll (`is_due`); nur, wo sich das Profil teilen lässt | Betrachter |
 | `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | nicht mehr hinweisen (`204`); gilt für das Konto und diese Pflanze. Ein API-Schlüssel, der auf einen Garten beschränkt ist, bekommt `403` | Gärtner |
 | `POST` | `/plant-instances/{key}/identity` | Profil anlegen (`201`); jedes Feld ist freiwillig | Gärtner |
 | `PATCH` | `/plant-instances/{key}/identity` | nur die gesendeten Felder ändern; `null` leert ein Feld, das leer sein darf | Gärtner |

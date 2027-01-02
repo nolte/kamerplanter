@@ -60,7 +60,7 @@ vorbehalten. Der Tab ist für jede Pflanze und jede Erfahrungsstufe da.
 - [ ] **acceptance-3** Jede Stufe erklärt in einem Satz, wer das Profil sieht, was andere sehen und was sie nie sehen; vor der ersten Stufe oberhalb von „Nur ich und mein Haushalt“ erscheint einmalig der Hinweis, die eigenen Fotos auf Fenster, Straßenschilder und Personen durchzusehen (PS-UX-003, PS-PRI-013).
 - [ ] **acceptance-4** „Profil verbergen“, „Profil archivieren“ und „Profil löschen“ sind drei getrennte Aktionen; Verbergen ist der gut sichtbare, umkehrbare Weg, Löschen verlangt die erneute Anmeldebestätigung und die Eingabe der Adresse und ist nur für die Leitung verfügbar (PS-SOC-061, §25.2, PS-PI-015).
 - [ ] **acceptance-5** Bei einer Cannabis-Pflanze sind die Stufen oberhalb von „Nur ich und mein Haushalt“ deaktiviert, mit dem Erklärtext zum Werbeverbot und „Wenn das ein Irrtum ist, melde es“ (PS-PRI-040).
-- [ ] **acceptance-6** Der Tab „Profil“ ist für jede Pflanze und jede Erfahrungsstufe sichtbar und hängt nicht am Modul für Veröffentlichungen. Nach dem ersten Foto oder dem ersten Gießen einer Pflanze erscheint je Person und Pflanze einmal ein abweisbarer Hinweis auf das Profil mit einem Vorschaubild der eigenen Pflanze; das Abweisen wird am Konto gespeichert und gilt auf jedem Gerät (PS-UX-001, PS-UX-014; Betreiberentscheidung 2026-12-26).
+- [ ] **acceptance-6** Der Tab „Profil“ ist für jede Pflanze und jede Erfahrungsstufe sichtbar und hängt nicht am Modul für Veröffentlichungen. Nach dem ersten Foto oder dem ersten Gießen einer Pflanze erscheint je Person und Pflanze ein abweisbarer Hinweis auf das Profil mit einem Vorschaubild der eigenen Pflanze, bis er abgewiesen ist oder die Pflanze ein Profil hat, und nur, wo sich das Profil teilen lässt (nicht bei Cannabis, abgeschalteten öffentlichen Profilen oder einer gesperrten Pflanze); das Abweisen wird am Konto gespeichert und gilt auf jedem Gerät (PS-UX-001, PS-UX-014; Betreiberentscheidung 2026-12-26).
 - [ ] **acceptance-7** Alle Texte liegen in Deutsch und Englisch vor und verwenden die Rollennamen Beobachter, Gärtner, Leitung; die Nutzerdoku beschreibt Profil und Link (PS-UX-013, PS-UX-015).
 
 ## Test hooks
@@ -142,7 +142,8 @@ Umsetzung von F-27; Web-Share im Zielbrowser der E2E-Läufe;
 „Nur ich und mein Haushalt“. Ob der Hinweis fällig ist, entscheidet der
 Zustand, nicht das Ereignis: Er erscheint auch an Pflanzen, die schon vor dem
 Update ein Foto hatten oder gegossen wurden, bis er abgewiesen ist oder die
-Pflanze ein Profil hat (REQ-055 PS-UX-014). Die erlaubte Aufnahme in
+Pflanze ein Profil hat (REQ-055 PS-UX-014). Er erscheint nur, wo sich das
+Profil teilen lässt; das hat der Lauf im Review festgelegt, es ist umkehrbar. Die erlaubte Aufnahme in
 Suchmaschinen wirkt seit diesem Feature auch ohne JavaScript (§23.6).
 
 ## Risks

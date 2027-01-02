@@ -22,7 +22,7 @@ Im Tab **Profil** gibst du einer Pflanze eine eigene Seite und teilst sie per Li
 3. Prüfe den Namen. So heißt die Pflanze auf dem Profil, in deinem Garten ändert sich nichts. Darunter wählst du, wie sie klingt: **Ich-Ton** oder **sachlich**. Das gilt, sobald die Pflanze auf ihrem Profil etwas erzählt; bis dahin merkt sich Kamerplanter deine Wahl.
 4. Wähle unter **Wer darf das sehen?** eine Stufe.
 5. Sieh dir die Vorschau an. Bis hierher ist nichts gespeichert.
-6. Wähle **Link kopieren** oder **Teilen**. Damit speicherst du das Profil. Bleibt es in deinem Garten, heißt der Knopf **Speichern**, und es gibt keinen Link.
+6. Wähle **Link kopieren** oder **Teilen**. Damit speicherst du das Profil, und ab jetzt sehen es die Leute, die du gewählt hast. Bleibt es in deinem Garten, heißt der Knopf **Speichern**, und es gibt keinen Link.
 
 Das Profil beginnt mit dem Titelfoto der Pflanze. Deine Fotos, das Gießen und alles andere aus dem [Verlauf](plant-timeline.md) bleiben in deinem Garten.
 
@@ -38,7 +38,7 @@ Das Profil beginnt mit dem Titelfoto der Pflanze. Deine Fotos, das Gießen und a
 
 Die dritte Stufe findest du unter **Mehr Optionen**. Mit **Ändern** neben der Stufe wählst du jederzeit eine andere.
 
-**Das sehen andere:** Name, Art, Sorte, „Seit 2024“, deine Beschreibung und die Bilder und Links, die du auswählst. **Das sehen sie nie:** Wohnort, Sensorwerte, Dünger, Notizen und deinen Namen. Einen Ort zeigt das Profil nur, wenn du selbst einen einträgst.
+**Das sehen andere:** Name, Art, Sorte, „Seit 2024“, deine Texte und die Bilder und Links, die du auswählst. **Das sehen sie nie:** Sensorwerte, Dünger und Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.
 
 !!! tip "Sieh deine Fotos durch"
     Auf Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Kamerplanter entfernt die Aufnahmedaten wie den Ort der Aufnahme, aber nicht, was im Bild ist.
@@ -61,7 +61,7 @@ Profile von Cannabis-Pflanzen bleiben im Garten, weil Werbung für Cannabis in D
 - **Teilen** öffnet das Teilen-Menü deines Geräts. Gibt es keines, wird der Link kopiert.
 - **Profil ansehen** öffnet die Seite so, wie andere sie sehen.
 
-Teilst du zum ersten Mal einen Link der Stufe **Jeder mit dem Link**, fragt Kamerplanter: **So sieht der Link in WhatsApp aus — ok?** Mit **Ja, ok** stehen Name, Beschreibung und Foto schon im Chat. Mit **Nur den Link** steht dort nur die Adresse.
+Teilst du einen Link der Stufe **Jeder mit dem Link**, fragt Kamerplanter, bis du es erlaubst: **So sieht der Link in WhatsApp aus — ok?** Mit **Ja, ok** stehen Name, Beschreibung und Foto schon im Chat. Mit **Nur den Link** steht dort nur die Adresse. Unter **Dein Link** schaltest du das mit **Name und Foto im Chat zeigen** jederzeit um. Was schon verschickt ist, ändert sich nicht.
 
 ---
 
@@ -91,14 +91,15 @@ Unter **Mehr** findest du:
 Der Tab nennt den Grund:
 
 - **„Du hast … gewählt, aber zurzeit sieht nur dein Garten das Profil.“** Die Profile waren in deiner Installation zwischendurch abgeschaltet, oder dein Garten kam aus einem Archiv. Wähle **Noch einmal bestätigen**.
-- **Das Profil ist gesperrt.** Das war die Person, die deine Installation betreibt. Wende dich an sie.
+- **Das Profil ist gesperrt.** Das war die Person, die deine Installation betreibt. Wende dich an sie. Die Sperre gilt auch für ein neues Profil derselben Pflanze.
 - **Das Profil ist pausiert.** Wähle **Wieder zeigen**.
+- **„Wir wissen nicht, ob das gespeichert wurde.“** Die Verbindung brach beim Speichern ab. Wähle **Noch einmal nachsehen**, dann zeigt der Tab die gespeicherte Stufe.
 
 ---
 
 ## Der Hinweis auf das Profil
 
-Hat eine Pflanze schon ein Foto oder wurde sie gegossen, weist dich ihre Seite einmal darauf hin, dass sie ein Profil haben kann. Mit **Nicht jetzt** verschwindet der Hinweis für diese Pflanze, auf allen deinen Geräten. Hat sie ein Profil, erscheint er nicht.
+Hat eine Pflanze schon ein Foto oder wurde sie gegossen, weist dich ihre Seite darauf hin, dass sie ein Profil haben kann. Der Hinweis bleibt, bis du ihn abweist oder die Pflanze ein Profil hat. Mit **Nicht jetzt** verschwindet der Hinweis für diese Pflanze, auf allen deinen Geräten. Lässt sich das Profil nicht teilen, erscheint er gar nicht: bei Cannabis, wenn deine Installation keine öffentlichen Profile zeigt und wenn ein früheres Profil der Pflanze gesperrt wurde.
 
 Betreibst du die Installation, schaltest du den Hinweis mit `SOCIAL_NUDGE_ENABLED=false` ganz ab ([Umgebungsvariablen](../reference/environment-variables.md)).
 

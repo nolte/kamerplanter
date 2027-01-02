@@ -717,7 +717,7 @@ These variables enable the browser push notification channel (`channel_key: "pwa
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
 | `PWA_CACHING_ENABLED` | `true` | No | Kill switch for the frontend's service worker, injected at runtime through `runtime-config.js`. With `false` the app no longer registers a service worker, unregisters one that is already installed and deletes its caches and the browser's local database. Web push notifications stop as well until you set it back to `true`. |
-| `SOCIAL_NUDGE_ENABLED` | `true` | No | Whether the app points out once that a plant can have a [profile](../user-guide/plant-profiles.md), as soon as there is a photo of it or it was watered. Fed in at runtime through `runtime-config.js` and belongs to the frontend container. With `false` the hint never appears; the "Profile" tab stays. |
+| `SOCIAL_NUDGE_ENABLED` | `true` | No | Whether the app points out that a plant can have a [profile](../user-guide/plant-profiles.md), as soon as there is a photo of it or it was watered. The hint stays until it is dismissed or the plant has a profile. Fed in at runtime through `runtime-config.js` and belongs to the frontend container. With `false` the hint never appears; the "Profile" tab stays. |
 
 ### Generating a Key Pair
 
