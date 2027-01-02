@@ -392,7 +392,7 @@ describe('texts that may say too much (PS-SOC-072)', () => {
     await click(user, 'identity-copy-link');
     const dialog = await screen.findByTestId('identity-hints-dialog');
     expect(dialog).toHaveTextContent(
-      'Name: Darin könnte der Name einer Person aus diesem Garten stehen.',
+      'Name: Darin könnte der Name einer Person stehen, die in diesem Garten mitmacht oder mitgemacht hat.',
     );
     expect(dialog).toHaveTextContent('Botanischer Name: Das könnte eine Adresse sein.');
     expect(dialog).not.toHaveTextContent('English');

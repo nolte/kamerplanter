@@ -46,6 +46,10 @@ interface EventVisibilityDialogProps {
 }
 
 /** Who may see one event of a plant (PS-EVT-005, F-44). Mounted while open. */
+/** Texts missing from what others see; nothing is missing from an entry they do not see at all. */
+const missingFrom = (found: PlantTimelineEventDetail) =>
+  found.effective_visibility === 'public' ? found.withheld_texts : [];
+
 export default function EventVisibilityDialog({
   plantInstanceKey,
   event,
@@ -85,7 +89,7 @@ export default function EventVisibilityDialog({
       (found) => {
         if (request.signal.aborted) return;
         onRead(found);
-        setWithheld(found.withheld_texts);
+        setWithheld(missingFrom(found));
         setStored(choiceOf(found));
         setIsWaiting(found.hidden_because === 'waiting');
         if (!isTouched.current) setChoice(choiceOf(found));
@@ -123,7 +127,7 @@ export default function EventVisibilityDialog({
       onRead(found);
       setStored(choiceOf(found));
       setChoice(choiceOf(found));
-      setWithheld(found.withheld_texts);
+      setWithheld(missingFrom(found));
       setIsWaiting(found.hidden_because === 'waiting');
       setProblemKey(`${TEXTS}.lookedUp`);
     } catch {

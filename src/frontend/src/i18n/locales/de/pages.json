@@ -9867,7 +9867,7 @@
         "intro": "Andere Menschen können das lesen. Uns ist aufgefallen:",
         "entry": "{{field}}: {{hint}}",
         "address": "Das könnte eine Adresse sein.",
-        "person_name": "Darin könnte der Name einer Person aus diesem Garten stehen.",
+        "person_name": "Darin könnte der Name einer Person stehen, die in diesem Garten mitmacht oder mitgemacht hat.",
         "outside_link": "Darin steht eine Internet- oder E-Mail-Adresse.",
         "blocked_term": "Darin steht ein Wort, bei dem wir lieber nachfragen.",
         "keep": "So lassen",

@@ -364,6 +364,20 @@ describe('choosing for one event', () => {
     );
   });
 
+  it('does not say that only a text is missing when nobody else sees the entry', async () => {
+    serve(event());
+    // Only the single event knows that it waits, so this sentence shows that it was read.
+    server.use(
+      http.get(ONE, () =>
+        HttpResponse.json({ ...event({ hidden_because: 'waiting' }), withheld_texts: ['title'] }),
+      ),
+    );
+    const user = await open();
+    await user.click(await button());
+    expect(await screen.findByText(/Nach den Regeln wartet er weiter/)).toBeInTheDocument();
+    expect(screen.queryByTestId('event-visibility-withheld')).toBeNull();
+  });
+
   it('is locked without a connection', async () => {
     const world = serve(event());
     const user = await open();
