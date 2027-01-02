@@ -325,7 +325,7 @@ untereinander verknüpfbar bleiben müssen:
 | Inspektion (Inspection) | `inspected_by_key` | Tombstone-Hash `anon_…` | `inspector` |
 | Aufgabe (Task) | `assigned_to_user_key`, `acting_user_key` | Markierung `_anonymized` | — |
 | Tagebucheintrag (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Markierung `_anonymized` | — |
-| Pflanzen-Ereignis (`plant_events`) | `actor.user_key` | Markierung `_anonymized` | `actor.label`; Ereignisse aus eigenen KI-Erkennungen werden mit der Erkennung gelöscht |
+| Pflanzen-Ereignis (`plant_events`) | `actor.user_key` | Markierung `_anonymized` | `actor.label`; Ereignisse aus eigenen KI-Erkennungen werden mit der Erkennung gelöscht. Ein eigenes Foto steht danach nur noch auf dem Pflanzenprofil, wenn der Garten es freigegeben hat |
 | Pflanzenprofil (`plant_identities`) | `created_by` | Markierung `_anonymized` | — ; das Profil gehört dem Garten |
 | Protokoll der Pflanzenprofile (`social_audit_events`) | `actor.user_key` | Markierung `_anonymized` | — ; ein Eintrag nennt nur Feldnamen und Stufen |
 | Aufgaben-Kommentar | `created_by` | Markierung `_anonymized` | — |

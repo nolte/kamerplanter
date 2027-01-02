@@ -316,7 +316,7 @@ whether the erased account's records must stay linkable to each other for an aud
 | Inspection (Inspection) | `inspected_by_key` | Tombstone hash `anon_…` | `inspector` |
 | Task (Task) | `assigned_to_user_key`, `acting_user_key` | Marker `_anonymized` | — |
 | Diary entry (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Marker `_anonymized` | — |
-| Plant event (`plant_events`) | `actor.user_key` | Marker `_anonymized` | `actor.label`; events from your own AI detections are deleted with the detection |
+| Plant event (`plant_events`) | `actor.user_key` | Marker `_anonymized` | `actor.label`; events from your own AI detections are deleted with the detection. A photo of yours then stays on the plant profile only if the garden released it |
 | Plant profile (`plant_identities`) | `created_by` | Marker `_anonymized` | —; the profile belongs to the garden |
 | Log of the plant profiles (`social_audit_events`) | `actor.user_key` | Marker `_anonymized` | —; an entry names fields and levels only |
 | Task comment | `created_by` | Marker `_anonymized` | — |

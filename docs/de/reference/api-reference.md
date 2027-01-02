@@ -1191,6 +1191,8 @@ Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil
 ```
 GET  /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline            # Ereignisse einer Pflanze, neueste zuerst (alle Mitglieder)
 POST /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/backfill   # Früheres nachtragen (ab Rolle grower)
+GET   /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/events/{event_key}   # ein Ereignis (alle Mitglieder)
+PATCH /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/events/{event_key}   # wer es sehen darf (ab Rolle grower)
 ```
 
 Das `GET` schreibt nichts. Hat die Pflanze noch keinen vollständigen Verlauf, reiht der Aufruf der ersten Seite höchstens einmal am Tag einen Hintergrundlauf ein; die nachgetragenen Ereignisse (`origin = backfill`) erscheinen danach.
@@ -1215,6 +1217,10 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | drei freie Adressen | Gärtner |
 | `GET` | `/plant-instances/{key}/identity` | Profil der Pflanze | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`). Mit `display_name` auch, bevor die Pflanze ein Profil hat | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/preview/events` | zeigen, welche Ereignisse die öffentliche Seite auf der Stufe `visibility` zeigen würde | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/policy` | die Regeln: was das Profil je Art von Ereignis von allein zeigt | Betrachter |
+| `PUT` | `/plant-instances/{key}/identity/policy` | alle Regeln setzen; eine Art, die du weglässt, bekommt `none` | Gärtner |
+| `POST` | `/plant-instances/{key}/identity/policy/reset` | zurück zu den Standard-Regeln; einzeln gewählte Stufen bleiben | Gärtner |
 | `GET` | `/plant-instances/{key}/identity/start` | womit ein neues Profil beginnt: Name, „Seit“, Zahl der Fotos und Gießvorgänge (`null`, wenn das Zählen zu lange dauert) und mit `visibility_restriction`, warum keine Stufe über dem Garten möglich ist: wie unten, dazu `operator_blocked`, wenn ein früheres Profil der Pflanze gesperrt wurde. Höchstens 30 Abrufe je Minute | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/nudge` | ob die App die Person auf das Profil hinweisen soll (`is_due`); nur, wo sich das Profil teilen lässt | Betrachter |
 | `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | nicht mehr hinweisen (`204`); gilt für das Konto und diese Pflanze. Ein API-Schlüssel, der auf einen Garten beschränkt ist, bekommt `403` | Gärtner |
@@ -1240,6 +1246,30 @@ In der App findest du das alles im [Tab „Profil“](../user-guide/plant-profil
 **Öffentliche Bilder.** `GET /api/v1/public/media/{opaque}` liefert ohne Anmeldung ein Bild eines Profils, sobald dessen Seite öffentlich ist. Die Adresse steht als `avatar_url` oder `header_url` in `profile`. Sie ist verschlüsselt und verrät weder Garten noch Foto oder Person. Ausgeliefert wird nur die verkleinerte Fassung (Profilbild 512, Titelbild 1280 Pixel, WebP) ohne Aufnahmedaten wie GPS, nie das Original. Gibt es noch keine verkleinerte Fassung, antwortet die Route mit `404`; bei HEIC-Fotos entsteht keine, sie haben deshalb keine öffentliche Adresse. Machst du das Profil wieder intern, pausierst oder löschst du es, wechselst du seine Adresse oder sperrt es der Betreiber, gilt die alte Bildadresse sofort nicht mehr. Ein Browser darf ein schon geladenes Bild noch fünf Minuten zeigen (`Cache-Control: public, max-age=300`). Jede Adresse, hinter der nichts zu sehen ist, bekommt dieselbe Antwort `404 public_media.not_found`, auch bei einer Störung im Server. `HEAD` antwortet wie `GET`, ohne das Bild.
 
 **Vorschau.** `GET …/identity/preview` ändert nichts und trägt `is_preview: true`. `profile` enthält nur, was für Leute außerhalb des Gartens bestimmt ist: Namen, Texte, „Seit“ und Lebenszeit so genau, wie du es mit `since_precision` gewählt hast, den Ort nur mit deiner eigenen Bezeichnung und nur, wenn `location_disclosure` nicht `none` ist, und die Links. Schlüssel, Garten, Standort, Messwerte und Personen stehen nie darin. Die Vorschau funktioniert auch, wenn die Installation keine öffentlichen Profile zeigt. Würde die Seite nichts zeigen, ist `profile` `null` und `hidden_because` nennt den Grund: `internal`, `suspended` oder `regulated_species`. Ob die Stufe schon gilt, sagt dagegen `visibility_restriction` am Profil. `withheld_names` nennt Namen deiner eigenen Art oder Sorte, die auf der Seite fehlen, weil sie einen Hinweis auslösen, den niemand bestätigt hat; wähle die Stufe noch einmal, dann fragt die Anwendung danach. Ist ein Bild gesetzt, steht neben `profile` zusätzlich `member_avatar_url` oder `member_header_url`: Diese Adressen brauchen deine Anmeldung, weil die öffentlichen erst gelten, wenn das Profil zu sehen ist.
+
+**Was auf dem Profil erscheint.** Jedes Ereignis im Verlauf trägt `visibility`, `visibility_set_by_hand`, `effective_visibility` und `hidden_because`. Es erscheint, wenn eines davon zutrifft:
+
+1. Du hast es einzeln freigegeben: `PATCH …/timeline/events/{event_key}` mit `{"visibility": "public"}`. Deine Wahl geht jeder Regel vor, auch mit `internal`; `null` überlässt das Ereignis wieder der Regel. Nachgetragene und importierte Ereignisse erscheinen nur auf diesem Weg.
+2. Es ist ein Foto oder ein Meilenstein, den jemand angemeldet selbst angelegt hat, während das Profil geteilt war. `"show_own_actions_immediately": false` in den Regeln schaltet das ab. Ein Foto über einen API-Schlüssel zählt nicht dazu.
+3. Die Regel für seine Art steht auf `auto`. Bei `review` und `none` erscheint es nicht.
+
+Ein Ereignis ist nie sichtbarer als das Profil. Eine höhere Stufe ist kein Fehler: Sie bleibt gespeichert und gilt, sobald du das Profil teilst. `followers` wirkt bis zur Anbindung eines Kontos wie `internal`.
+
+```json
+{
+  "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm", "title"]}},
+  "show_own_actions_immediately": true
+}
+```
+
+`disclose` gibt Angaben einer Art frei; welche möglich sind, steht in `disclosable`. Klingt ein freigegebener Text nach einer Adresse oder nennt er ein Mitglied, lässt das Profil ihn weg und `withheld_texts` nennt ihn. Mit `PATCH` auf `public` bekommst du dann `409 identity.text_hints` und kannst ihn mit `confirm_hints` bestätigen.
+
+| Status | `error_code` | Bedeutung |
+|--------|--------------|-----------|
+| `404` | `event.not_found` | Diese Pflanze in diesem Garten hat kein solches Ereignis |
+| `409` | `identity.text_hints` | Ein freigegebener Text verrät vielleicht zu viel |
+| `422` | `policy.unknown_event_type` | Diese Art von Ereignis gibt es nicht |
+| `422` | `policy.field_not_disclosable` | Diese Angabe lässt sich nicht freigeben |
 
 **Hinweise auf Texte.** Bevor mehr Leute ein Profil sehen und wenn du einen Text eines Profils änderst, das schon außerhalb des Gartens sichtbar ist, prüft die Anwendung Name, Beschreibung, Umgebung, Herkunft, die Namen der Links, den Ort, sobald das Profil ihn zeigt, und die Namen, die dein Garten der Art oder Sorte selbst gegeben hat (`scientific_name`, `common_name`, `cultivar`). Namen aus dem gemeinsamen Katalog prüft sie nicht. Findet sie etwas, antwortet sie mit `409 identity.text_hints`. `details` nennt je Treffer das Feld, in `digest` eine Prüfsumme des ganzen Textes und in `hint` die Art: `address` (sieht wie eine Adresse aus), `person_name` (Name einer Person aus dem Garten), `outside_link` (Web- oder E-Mail-Adresse, die kein Link des Profils ist) oder `blocked_term` (Begriff aus der Liste des Betreibers). Welches Wort gemeint ist, steht nicht in der Antwort. Willst du den Text behalten, sende dieselbe Anfrage mit `confirm_hints` und `field`, `hint` und `digest` aller Treffer, zum Beispiel `"confirm_hints": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]`. Bestätigt ist damit genau dieser Text: Hat ihn jemand inzwischen geändert oder kommt ein Treffer dazu, fragt die Anwendung mit der ganzen Liste erneut.
 
@@ -1284,6 +1314,7 @@ Diese Routen brauchen keine Anmeldung, lesen keine Cookies und setzen keine. <!-
 | Methode | Pfad | Wirkung |
 |---------|------|---------|
 | `GET` | `/api/v1/public/plants/{address}` | das Profil, so wie es die Vorschau zeigt |
+| `GET` | `/api/v1/public/plants/{address}/events` | die freigegebenen Ereignisse, neuester Tag zuerst: Satz, Tag, Fotos und ob es automatisch geschah. Nie eine Uhrzeit oder ein Name. `limit` (1-50, sonst 20), `cursor`, `lang` (`de`, `en`); höchstens die jüngsten 1000 |
 | `POST` | `/api/v1/public/plants/{address}/report` | dem Betreiber ein Problem melden: `{"reason": "spam", "message": "…"}` (`202`) |
 | `GET` | `/p/{address}` | die Seite, die du weitergibst; ein Messenger liest daraus Name und Bild. Suchmaschinen werden abgewiesen, außer der Garten hat sie für ein Profil der Stufe `public` mit `allow_indexing` zugelassen |
 

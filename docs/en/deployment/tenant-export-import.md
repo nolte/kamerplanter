@@ -88,7 +88,7 @@ Your installation signs every archive it writes (`manifest.json`, field `signatu
 
     The event index of the plants (`plant_events`) is missing as well: it is derived from watering logs, diary, phases and the other entries, and those are in the archive. After the import a background task rebuilds it from them, with the origin “Added later”. Moves between slots and entries that cannot be assigned to a plant for certain do not come back.
 
-    Plant profiles travel along, but visible in their own garden only: after the import you choose the visibility again, once there is more than one. When the address is taken in the target installation, the profile gets it with a random ending. Former addresses, the secret part of a link, and deleted and suspended profiles are not in the archive, nor is the block of a plant. The profile of a plant you had removed from the garden arrives archived. Profile photo and title image stay set when their photo belongs to this plant in the archive; otherwise the field is empty.
+    Plant profiles travel along, but visible in their own garden only: after the import you choose the visibility again, once there is more than one. When the address is taken in the target installation, the profile gets it with a random ending. Former addresses, the secret part of a link, and deleted and suspended profiles are not in the archive, nor is the block of a plant. The profile of a plant you had removed from the garden arrives archived. Profile photo and title image stay set when their photo belongs to this plant in the archive; otherwise the field is empty. The rules for what a profile shows by itself travel along. Events released one by one do not: after the import all of them are visible in the garden only.
 
 ---
 
