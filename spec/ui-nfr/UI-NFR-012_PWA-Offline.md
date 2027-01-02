@@ -124,7 +124,7 @@ Die urspruengliche Planung sah Flutter (spec/stack.md, Abschnitt 4.2) als mobile
 | i18n (DE/EN) | `src/i18n/` | Offline-UI-Texte in bestehende Struktur integrierbar |
 | AuthProvider | `src/auth/AuthProvider.tsx` | JWT-Token-Persistierung fuer Offline-Auth noetig |
 | `updated_at` auf allen Entities | `base_repository.py:62,73` | Versionsstempel fuer Konflikterkennung vorhanden |
-| UI-NFR-009 Visual Identity | `spec/ui-nfr/UI-NFR-009` | Branding-Richtlinien fuer PWA-Icons/Splash |
+| UI-NFR-009 Visual Identity | [`kamerplanter-artwork`](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md) | Branding-Richtlinien fuer PWA-Icons/Splash |
 
 ### 2.3 Umsetzungsstand Welle 9 (REQ-053, Stand 2026-11-08)
 

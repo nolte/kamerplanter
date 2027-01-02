@@ -47,7 +47,6 @@
     {"file": "spec/ui-nfr/UI-NFR-006_Navigation.md", "version": "unknown", "type": "ui-non-functional"},
     {"file": "spec/ui-nfr/UI-NFR-007_Fehlerbehandlung.md", "version": "unknown", "type": "ui-non-functional"},
     {"file": "spec/ui-nfr/UI-NFR-008_Formulare.md", "version": "unknown", "type": "ui-non-functional"},
-    {"file": "spec/ui-nfr/UI-NFR-009_Zustandsanzeigen.md", "version": "unknown", "type": "ui-non-functional"},
     {"file": "spec/ui-nfr/UI-NFR-010_Datenvisualisierung.md", "version": "unknown", "type": "ui-non-functional"},
     {"file": "spec/ui-nfr/UI-NFR-011_Codequalitaet.md", "version": "unknown", "type": "ui-non-functional"},
     {"file": "spec/ui-nfr/UI-NFR-012_PWA-Offline.md", "version": "2.0", "type": "ui-non-functional"},

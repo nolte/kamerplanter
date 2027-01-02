@@ -24,12 +24,12 @@ Agents authored under `.claude/agents/` (`distribution: project`) MAY author the
     - `spec/knowledge/products/` — Fertilizer product data
     - `spec/knowledge/nutrient-plans/` — Nutrient plan documents
   - `spec/rag-eval/` — RAG benchmark questions & topic synonyms
-  - `spec/design/` — KAMI graphic prompts
   - `spec/analysis/` — Review & analysis reports
   - `spec/target-audiences/` — Target audience personas
   - `spec/e2e-testcases/` — E2E test case specifications
 - `src/backend/` — Python/FastAPI backend (implemented)
 - `src/frontend/` — React/TypeScript frontend (implemented)
+- Artwork (KAMI reference, brand requirements UI-NFR-009, prompts, render pipeline) lives in [`kamerplanter-artwork`](https://github.com/nolte/kamerplanter-artwork); take finished files from its `exports/`, never change them here
 
 ## Crash recovery & parallel working copies
 

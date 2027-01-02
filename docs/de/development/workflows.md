@@ -173,7 +173,7 @@ Ob es eine neuere Fassung gibt, prüft niemand automatisch.
 | Testfall-Spezifikationen | `spec/e2e-testcases/` |
 | E2E-Test-Reports | `test-reports/` |
 | Dokumentation | `docs/de/`, `docs/en/` |
-| Design-Prompts | `spec/design/` |
+| Design-Prompts und KAMI-Grafiken | Repository [`kamerplanter-artwork`](https://github.com/nolte/kamerplanter-artwork) |
 | Seed-Daten | `src/backend/app/migrations/seed_data/` |
 | Knowledge-Base | `spec/knowledge/rag/` |
 | Code | `src/backend/`, `src/frontend/` |
