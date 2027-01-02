@@ -40,7 +40,7 @@ class _Index(IPlantEventRepository):
     def load_sources(self, keys, *, until: float) -> dict[tuple[str, str], dict[str, Any]]:
         return {}
 
-    def apply(self, plan: EventPlan, *, now, until: float) -> list[tuple[str, Exception]]:
+    def apply(self, plan: EventPlan, *, now, until: float, is_shown) -> list[tuple[str, Exception]]:
         self.asked += 1
         if self.error is not None:
             self.clock.now = until
@@ -73,7 +73,9 @@ def failures() -> list[int]:
 
 @pytest.fixture
 def recorder(index, failures) -> PlantEventRecorder:
-    return PlantEventRecorder(index, PlantEventEngine(), on_failure=lambda: failures.append(1))
+    return PlantEventRecorder(
+        index, PlantEventEngine(), on_failure=lambda: failures.append(1), is_shown=lambda row: True
+    )
 
 
 def _feeding(key: str) -> SourceChange:

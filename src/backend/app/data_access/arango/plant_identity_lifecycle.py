@@ -14,15 +14,15 @@ from typing import Any, cast
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
-from app.common.enums import IdentityStatus, IdentityStatusReason
+from app.common.enums import EventVisibility, IdentityStatus, IdentityStatusReason
 from app.data_access.arango import collections as col
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, PlantIdentity
 
-#: What a transaction that removes plants declares for writing on top of its own collections.
-PROFILE_WRITE: tuple[str, ...] = (col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS)
+#: What a transaction that writes profiles, or removes plants, declares for writing on top of its own collections.
+PROFILE_WRITE: tuple[str, ...] = (col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS, col.PLANT_EVENTS)
 
 _OF_PLANTS = "FOR i IN @@identities FILTER i.plant_instance_key IN @plants RETURN i"
 
@@ -40,6 +40,22 @@ FOR i IN @@identities
   RETURN 1
 """
 
+#: PS-PI-019 — what was released was released for the profile that is deleted. A level chosen by hand that shows nothing
+#: stays. Also of hidden events: their source may come back.
+_TAKE_BACK_RELEASES = """
+FOR e IN @@events
+  FILTER e.plant_instance_key == @plant AND e.tenant_key == @tenant_key
+  LET is_released = e.visibility_set_by_hand == true AND e.visibility != @internal
+  FILTER is_released OR e.released_by_own_action == true OR LENGTH(e.checked_texts || []) > 0
+  UPDATE e WITH {
+    visibility: @internal,
+    visibility_set_by_hand: e.visibility_set_by_hand == true AND NOT is_released,
+    released_by_own_action: false,
+    checked_texts: [],
+    updated_at: @now
+  } IN @@events
+"""
+
 
 def store_change(
     txn: StreamTransaction, stored: dict[str, Any], change: IdentityChange, *, now: datetime, actor_key: str | None
@@ -54,11 +70,25 @@ def store_change(
     document |= {"_key": stored["_key"], "_rev": stored["_rev"], "updated_at": now.isoformat()}
     identities = txn.collection(col.PLANT_IDENTITIES)
     if deleted:
+        if stored.get("plant_instance_key") is not None:
+            _take_back_releases(txn, stored["plant_instance_key"], tenant_key=identity.tenant_key, now=now)
         written = identities.replace(document, check_rev=True, return_new=True)
     else:
         written = identities.update(document, check_rev=True, keep_none=False, merge=False, return_new=True)
     write_audit(txn, stored["_key"], change, tenant_key=identity.tenant_key, now=now, actor_key=actor_key)
     return dict(written["new"])
+
+
+def _take_back_releases(txn: StreamTransaction, plant_key: str, *, tenant_key: str, now: datetime) -> None:
+    """In the transaction that deletes the profile: both happen or neither, so no release outlives its profile."""
+    bind_vars: dict[str, Any] = {
+        "@events": col.PLANT_EVENTS,
+        "plant": plant_key,
+        "tenant_key": tenant_key,
+        "internal": EventVisibility.INTERNAL.value,
+        "now": now.isoformat(),
+    }
+    txn.aql.execute(_TAKE_BACK_RELEASES, bind_vars=bind_vars)
 
 
 def write_audit(

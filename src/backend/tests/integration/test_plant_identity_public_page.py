@@ -21,6 +21,7 @@ from app.data_access.arango.public_profile_switch_repository import (
     ArangoPublicProfileSwitchRepository,
 )
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
+from app.domain.engines.public_text_rules_engine import text_digest
 from app.domain.services.public_profile_switch import PublicProfileSwitch
 from app.main import app
 from tests.support.arango_integration import run_database_name
@@ -510,6 +511,27 @@ def test_a_harmless_new_name_is_shown_at_once(db, garden) -> None:
     assert visitor(db).get(f"{DATA}mona").json()["profile"]["common_name"] == "Unsere"
 
 
+@pytest.mark.parametrize("stored", ["as it is stored now", "as it was before hints were kept"])
+def test_a_name_nobody_was_asked_about_gets_its_hint_when_a_person_of_that_name_joins(db, garden, stored) -> None:
+    """F-44: only what somebody answered for is exempt, hint by hint."""
+    _own_species(db, common_names=["Ostrid"])
+    _share(garden)
+    if stored != "as it is stored now":
+        db.collection(col.PLANT_IDENTITIES).update(
+            {"_key": profile_of(db, "p1")["_key"], "checked_names": [text_digest("Ostrid")]}
+        )
+    assert visitor(db).get(f"{DATA}mona").json()["profile"]["common_name"] == "Ostrid"
+    put(db, col.USERS, _key="new", display_name="Ostrid", email="new@example.org", is_active=True)
+    put(db, col.MEMBERSHIPS, _key="m_new", tenant_key=A, user_key="new", role="viewer", is_active=True)
+    assert visitor(db).get(f"{DATA}mona").json()["profile"]["common_name"] is None
+    asked = garden.call("PUT", "p1", "/visibility", visibility="public")
+    assert asked.status_code == 409, asked.text
+    confirmed = [{key: d[key] for key in ("field", "hint", "digest")} for d in asked.json()["details"]]
+    assert garden.call("PUT", "p1", "/visibility", visibility="public", confirm_hints=confirmed).is_success
+    assert visitor(db).get(f"{DATA}mona").json()["profile"]["common_name"] == "Ostrid"
+    assert garden.call("PUT", "p1", "/visibility", visibility="public").is_success, "answered once"
+
+
 def test_when_people_cannot_be_looked_up_nothing_is_shown(db, garden, monkeypatch) -> None:
     """Without the names of the garden's people a new name cannot be judged."""
     _own_species(db)
@@ -593,13 +615,13 @@ def limits(db, monkeypatch):
 
 @pytest.mark.parametrize("which", ["social_public_rate_limit", "social_public_rate_limit_global"])
 def test_too_many_says_nothing_about_the_profile(db, garden, limits, which) -> None:
-    """Page, data and pictures take from one budget, whatever they find."""
+    """Page and data take from one budget, whatever they find; pictures have their own (F-44)."""
     _share(garden)
     _share(garden, "p2", "internal", "hidden")
     limits(**{which: "3/minute"})
     client = visitor(db)
-    first = [client.get(url).status_code for url in (f"{DATA}mona", f"{PAGE}nobody", "/api/v1/public/media/xyz")]
-    assert first == [200, 404, 404]
+    first = [client.get(url).status_code for url in (f"{DATA}mona", f"{PAGE}nobody", f"{DATA}mona/events")]
+    assert first == [200, 404, 200]
     for place in PLACES:
         refused = {slug: client.get(f"{place}{slug}") for slug in ("mona", "hidden", "nobody")}
         assert {answer.status_code for answer in refused.values()} == {429}
@@ -607,7 +629,8 @@ def test_too_many_says_nothing_about_the_profile(db, garden, limits, which) -> N
             assert len({str(whole(answer)) for answer in refused.values()}) == 1
         else:
             assert {answer.json()["error_code"] for answer in refused.values()} == {"public.rate_limited"}
-    assert client.head(f"{DATA}mona").status_code == client.get("/api/v1/public/media/xyz").status_code == 429
+    assert client.head(f"{DATA}mona").status_code == client.get(f"{DATA}mona/events").status_code == 429
+    assert client.get("/api/v1/public/media/xyz").status_code == 404
 
 
 # ── Reports (acceptance-6) ────────────────────────────────────────────
@@ -750,7 +773,7 @@ def test_a_longer_address_is_a_no_and_never_a_redirect(db, garden) -> None:
 
 @pytest.mark.parametrize("url", [f"{DATA}mona/", f"{PAGE}mona/", "/api/v1/public/media/abc/"])
 def test_a_longer_address_counts_like_any_other(db, garden, limits, url) -> None:
-    limits(social_public_rate_limit="2/minute")
+    limits(social_public_rate_limit="2/minute", social_public_media_rate_limit="2/minute")
     client = visitor(db)
     assert [client.get(url).status_code for _ in range(3)] == [404, 404, 429]
 

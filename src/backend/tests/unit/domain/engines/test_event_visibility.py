@@ -32,8 +32,13 @@ def _event(kind: str = "watered", **fields: Any) -> PlantEvent:
     )
 
 
-def _all(mode: EventMode, **fields: Any) -> EventPolicy:
-    return EventPolicy(rules={kind: EventRule(mode=mode) for kind in PlantEventType}, **fields)
+PROFILE = {"tenant_key": "t", "plant_instance_key": "p", "public_slug": "mona", "display_name": "Mona"}
+
+
+def _all(mode: EventMode, *, since: str = "2026-05-01T00:00:00Z", **fields: Any) -> PlantIdentity:
+    """A profile whose rules say ``mode`` for every kind of event."""
+    policy = EventPolicy(rules={kind: EventRule(mode=mode) for kind in PlantEventType}, **fields)
+    return PlantIdentity(**PROFILE, policy=policy, created_at=since)
 
 
 @pytest.mark.parametrize("chosen", EventVisibility)
@@ -65,7 +70,15 @@ def test_my_own_photo_or_milestone_does_not_wait_for_the_mode(mode) -> None:
 
 
 def test_a_stored_level_nobody_chose_says_nothing() -> None:
-    assert EventVisibilityEngine.level(_event(visibility="public"), DEFAULT_POLICY) == "internal"
+    assert EventVisibilityEngine.level(_event(visibility="public"), None) == "internal"
+
+
+@pytest.mark.parametrize(("since", "level"), [("2026-05-04T09:30:00Z", "public"), ("2026-05-04T09:30:01Z", "internal")])
+def test_my_own_photo_was_meant_for_the_profile_there_was(since, level) -> None:
+    """PS-PI-019: a profile made later does not take it over, whatever the event still says."""
+    own = _event("photo_added", released_by_own_action=True)
+    assert EventVisibilityEngine.level(own, _all(EventMode.NONE, since=since)) == level
+    assert EventVisibilityEngine.level(own, None) == "internal"
 
 
 def test_every_kind_of_event_has_a_rule_and_the_default_releases_nothing() -> None:
@@ -76,8 +89,7 @@ def test_every_kind_of_event_has_a_rule_and_the_default_releases_nothing() -> No
 
 
 def test_a_profile_from_before_the_rules_has_the_default_ones() -> None:
-    fields = {"tenant_key": "t", "plant_instance_key": "p", "public_slug": "mona", "display_name": "Mona"}
-    assert PlantIdentity(**fields).event_policy == DEFAULT_POLICY
+    assert PlantIdentity(**PROFILE).event_policy == DEFAULT_POLICY
 
 
 def test_only_optional_fields_can_be_released() -> None:

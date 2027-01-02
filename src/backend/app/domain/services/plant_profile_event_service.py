@@ -18,11 +18,10 @@ from app.common.types import PlantInstanceKey, TenantKey
 from app.domain.engines.event_visibility_engine import EventVisibilityEngine
 from app.domain.engines.public_media_address_engine import PublicImage
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
-from app.domain.engines.public_text_rules_engine import TextFinding, text_digest
+from app.domain.engines.public_text_rules_engine import TextFinding
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.attachment import Attachment
-from app.domain.models.event_policy import DEFAULT_POLICY
 from app.domain.models.plant_event import PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.plant_timeline import EventStanding, TimelineRow
@@ -39,6 +38,8 @@ from app.domain.services.plant_identity_service import PlantIdentityService
 
 #: A page of a profile goes through the latest events of its plant, and never further back.
 MAX_PROFILE_EVENTS = 1000
+#: What a person chooses to show nothing by hand; ``None`` leaves it to the rule.
+_KEPT_INSIDE = (None, EventVisibility.INTERNAL)
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class PlantProfileEventService:
         )
         return any(
             self._profiles.projection.shows_event_image(
-                EventVisibilityEngine.at_its_level(event, policy), source, image
+                EventVisibilityEngine.at_its_level(event, identity), source, image
             )
             for event in found.events
         )
@@ -171,8 +172,7 @@ class PlantProfileEventService:
         event = _event_of(row, plant_key, tenant_key)
         if event is None:
             return EventStanding(visibility=row.visibility, set_by_hand=row.visibility_set_by_hand)
-        policy = source.identity.event_policy if source is not None else DEFAULT_POLICY
-        event = EventVisibilityEngine.at_its_level(event, policy)
+        event = EventVisibilityEngine.at_its_level(event, source.identity if source is not None else None)
         standing = EventStanding(visibility=event.visibility, set_by_hand=event.visibility_set_by_hand)
         if event.visibility != EventVisibility.PUBLIC:
             return standing
@@ -209,26 +209,29 @@ class PlantProfileEventService:
 
         Raises:
             PlantEventMissingError: this plant of this garden has no such event.
+            WriteConflictError: the profile was deleted meanwhile, or is being changed.
             IdentityTextHintsError: everybody may see it now, and one of its released texts has a hint that is not in
                 ``confirm_hints``.
         """
         row = self.own_event(plant_key, event_key, tenant_key=tenant_key)
         source = self._profiles.standing_source(plant_key, tenant_key=tenant_key)
         event = _event_of(row, plant_key, tenant_key)
-        checked = set(row.checked_texts)
+        checked = row.checked_texts
+        # A release is meant for the profile that was asked about its hints, not for one that comes later (PS-PI-019).
+        released_for = source.identity.key if source is not None and visibility not in _KEPT_INSIDE else None
         if visibility == EventVisibility.PUBLIC and source is not None and event is not None:
             texts = self._released_texts(source.identity, [event])[0]
             written = EventVisibilityEngine.texts(event, *texts)
-            findings = self._profiles.findings(
-                source.identity, {name: text for name, text in written.items() if text_digest(text) not in checked}
-            )
-            if set(findings) - set(confirm_hints):
-                raise IdentityTextHintsError((found.field, found.hint, found.digest) for found in findings)
-            checked = {text_digest(text) for text in written.values()}
+            findings = self._profiles.findings(source.identity, written)
+            asked = [found for found in findings if found.answer not in checked]
+            if set(asked) - set(confirm_hints):
+                raise IdentityTextHintsError((found.field, found.hint, found.digest) for found in asked)
+            checked = sorted({found.answer for found in findings})
         stored = self._events.set_level(
             event_key,
             visibility,
-            checked_texts=sorted(checked),
+            checked_texts=checked,
+            released_for=released_for,
             plant_key=plant_key,
             tenant_key=tenant_key,
             now=now_utc(),
@@ -264,7 +267,7 @@ class PlantProfileEventService:
             tells_own_actions=policy.show_own_actions_immediately,
             limit=MAX_PROFILE_EVENTS,
         )
-        leveled = [EventVisibilityEngine.at_its_level(event, policy) for event in found.events]
+        leveled = [EventVisibilityEngine.at_its_level(event, identity) for event in found.events]
         places = [
             (f"{shown.occurred_on}.{shown.id}", event)
             for event in leveled
@@ -326,13 +329,14 @@ class PlantProfileEventService:
         self, identity: PlantIdentity, events: Sequence[tuple[PlantEvent, tuple[EventTexts, frozenset[str]]]]
     ) -> list[frozenset[str]]:
         """PS-SOC-072, judged when it would be shown: a title can be edited, and a person can join, at any time."""
-        asked = {
-            f"{number}.{name}": text
-            for number, (event, texts) in enumerate(events)
-            for name, text in EventVisibilityEngine.texts(event, *texts).items()
-            if text_digest(text) not in event.checked_texts
-        }
-        held = {finding.field for finding in self._profiles.findings(identity, asked)}
+        asked: dict[str, str] = {}
+        answers: dict[str, list[str]] = {}
+        for number, (event, texts) in enumerate(events):
+            for name, text in EventVisibilityEngine.texts(event, *texts).items():
+                asked[f"{number}.{name}"] = text
+                answers[f"{number}.{name}"] = event.checked_texts
+        findings = self._profiles.findings(identity, asked)
+        held = {finding.field for finding in findings if finding.answer not in answers[finding.field]}
         return [
             frozenset(name for name in fields if f"{number}.{name}" in held)
             for number, (_, (_, fields)) in enumerate(events)
@@ -353,7 +357,7 @@ def _event_of(row: TimelineRow, plant_key: str, tenant_key: str) -> PlantEvent |
             plant_instance_key=plant_key,
             event_type=row.event_type,
             occurred_at=row.occurred_at,
-            recorded_at=row.occurred_at,
+            recorded_at=row.recorded_at,
             origin=row.origin,
             actor=row.actor,
             source_ref=row.source_ref,

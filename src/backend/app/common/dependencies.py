@@ -243,6 +243,7 @@ if TYPE_CHECKING:
     from app.domain.interfaces.plan_repository import IPlanRepository
     from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
     from app.domain.interfaces.rendition_dispatch_claims import IRenditionDispatchClaims
+    from app.domain.models.plant_identity import IdentityRow
     from app.domain.models.species import Species
     from app.domain.models.substrate import SubstrateBatch
     from app.domain.models.user import User
@@ -337,11 +338,21 @@ def bind_plant_event_recorder(db: StandardDatabase) -> None:
     from app.common.source_changes import bind_source_listener
     from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
     from app.domain.engines.plant_event_engine import PlantEventEngine
+    from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+    from app.domain.engines.public_projection_engine import PublicProjectionEngine
     from app.domain.services.plant_event_recorder import PlantEventRecorder
     from app.observability.plant_event_metrics import record_recorder_failure
 
+    def is_shown(row: IdentityRow) -> bool:
+        period = public_profile_switch_over(db).period()
+        source = PlantIdentityEngine.decisive(
+            row, period=period, allow_regulated=settings.social_allow_regulated_species
+        )
+        projection: PublicProjectionEngine = PublicProjectionEngine(public_profiles_enabled=period is not None)
+        return projection.is_open(source)
+
     recorder = PlantEventRecorder(
-        ArangoPlantEventRepository(db), PlantEventEngine(), on_failure=record_recorder_failure
+        ArangoPlantEventRepository(db), PlantEventEngine(), on_failure=record_recorder_failure, is_shown=is_shown
     )
     bind_source_listener(db, recorder.record)
 
@@ -1090,12 +1101,14 @@ def get_plant_profile_nudge_service() -> PlantProfileNudgeService:
 
 def get_public_profile_switch() -> PublicProfileSwitch:
     """REQ-055 §9.5 (F-42) — whether profiles are shown outside their gardens, and since when."""
+    return public_profile_switch_over(get_db())
+
+
+def public_profile_switch_over(db: StandardDatabase) -> PublicProfileSwitch:
     from app.data_access.arango.public_profile_switch_repository import ArangoPublicProfileSwitchRepository
     from app.domain.services.public_profile_switch import PublicProfileSwitch
 
-    return PublicProfileSwitch(
-        ArangoPublicProfileSwitchRepository(get_db()), enabled=settings.public_profiles_enabled()
-    )
+    return PublicProfileSwitch(ArangoPublicProfileSwitchRepository(db), enabled=settings.public_profiles_enabled())
 
 
 def get_public_profile_service() -> PublicProfileService:

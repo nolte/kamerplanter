@@ -38,7 +38,13 @@ from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
 from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
-from app.domain.engines.public_text_rules_engine import Phrases, PublicTextRulesEngine, TextFinding, text_digest
+from app.domain.engines.public_text_rules_engine import (
+    Phrases,
+    PublicTextRulesEngine,
+    TextFinding,
+    answered_digest,
+    text_digest,
+)
 from app.domain.engines.storage.thumbnail_generator import can_render
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
@@ -588,13 +594,17 @@ class PlantIdentityService:
         is_raised = PlantIdentityEngine.is_raise(PlantIdentityEngine.confirmed_level(row.identity, self._period), level)
         fields = changed.details.fields or () if changed.details else ()
         texts = PublicTextRulesEngine.texts_of(identity, own, None if is_raised else fields)
-        known = set(row.identity.checked_names)
-        if asks_names:
-            texts |= {field: name for field, name in own.items() if text_digest(name) not in known}
-        findings = self.findings(identity, texts)
+        known = row.identity.checked_names
+        findings = [
+            finding
+            for finding in self.findings(identity, {**own, **texts} if asks_names else texts)
+            if finding.field in texts or finding.answer not in known
+        ]
         if set(findings) - confirmed:
             raise IdentityTextHintsError((finding.field, finding.hint, finding.digest) for finding in findings)
-        answered = {text_digest(name) for field, name in own.items() if field in texts or text_digest(name) in known}
+        digests = {text_digest(name) for name in own.values()}
+        answered = {answer for answer in known if answered_digest(answer) in digests}
+        answered |= {finding.answer for finding in findings if finding.field in own}
         return PlantIdentityEngine.with_checked_names(changed, answered)
 
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
@@ -634,9 +644,6 @@ class PlantIdentityService:
     def _keys_of(photos: Collection[Attachment]) -> frozenset[str]:
         return frozenset(photo.key for photo in photos if photo.key)
 
-    def _is_regulated(self, row: IdentityRow) -> bool:
-        return self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES
-
     def _admit(self, tenant_key: TenantKey, projected: int, given_up_addresses: int) -> None:
         """Deleted profiles cost no quota but keep their addresses from everybody: these have the same limit."""
         limit = self._entitlements.require(tenant_key, EntitlementDimension.PLANT_IDENTITIES, projected=projected)
@@ -644,16 +651,7 @@ class PlantIdentityService:
             raise PlantIdentityAddressLimitError(limit)
 
     def _restriction(self, row: IdentityRow) -> VisibilityRestriction | None:
-        restriction = PlantIdentityEngine.restriction(
-            row.scientific_name,
-            row.other_names,
-            allow_regulated=self._allow_regulated,
-            public_profiles_enabled=self._period is not None,
-        )
-        if restriction is not None:
-            return restriction
-        is_confirmed = PlantIdentityEngine.confirmed_level(row.identity, self._period) == row.identity.visibility
-        return None if is_confirmed else VisibilityRestriction.NOT_CONFIRMED
+        return PlantIdentityEngine.standing(row, period=self._period, allow_regulated=self._allow_regulated)
 
     def _restriction_before(self, row: IdentityRow) -> VisibilityRestriction | None:
         """:meth:`_restriction` of a profile that does not exist yet: nobody can read its status."""
@@ -709,14 +707,12 @@ class PlantIdentityService:
         A species or cultivar can be renamed, exchanged, imported over or lent by another garden while the profile is
         seen. Whichever way a name came, it is judged here, when it would be shown.
         """
-        unanswered = {field: name for field, name in own.items() if text_digest(name) not in identity.checked_names}
-        return frozenset(finding.field for finding in self.findings(identity, unanswered))
+        return frozenset(
+            finding.field for finding in self.findings(identity, own) if finding.answer not in identity.checked_names
+        )
 
     def _decisive(self, row: IdentityRow) -> ProjectionSource:
-        """What decides whether the profile is shown, without anything that is shown."""
-        return ProjectionSource(
-            row.identity, visibility=self._view(row).effective_visibility, is_regulated=self._is_regulated(row)
-        )
+        return PlantIdentityEngine.decisive(row, period=self._period, allow_regulated=self._allow_regulated)
 
     def _source(
         self, row: IdentityRow, plant: PlantInstance, names: _Names, withheld: Collection[str]

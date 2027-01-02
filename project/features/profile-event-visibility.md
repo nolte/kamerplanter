@@ -235,7 +235,11 @@ Ebenfalls am 2027-01-02 festgelegt, widerruflich:
 - „Meilenstein“ umfasst neues Blatt, Blüte, Frucht, erholt und sonstige
   Meilensteine, „Foto“ die Galerie und Tagebucheinträge der Art „Foto“.
 - „Eigene Handlung“ zählt nur für eine angemeldete Person und nur, solange das
-  Profil geteilt ist. Was vorher entstand, kommt beim Teilen nicht nach.
+  Profil wirklich zu sehen ist, also nicht gesperrt, nicht abgeschaltet und
+  nicht von einer eingeschränkten Art. Was vorher entstand, kommt beim Teilen
+  nicht nach. Alle Fotos müssen von ihr selbst stammen.
+- Wer ein Profil löscht, nimmt alle Freigaben der Ereignisse dieser Pflanze
+  zurück (PS-PI-019). Von Hand auf „intern“ gestellte Ereignisse bleiben es.
 - Wird das Konto der handelnden Person gelöscht, folgt ihr Foto wieder der
   Regel seiner Art.
 

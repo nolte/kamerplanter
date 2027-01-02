@@ -48,6 +48,7 @@ from app.domain.models.plant_identity import (
     SLUG_MIN_LENGTH,
     SLUG_PATTERN,
     IdentityChange,
+    IdentityRow,
     PlantIdentity,
     SlugHistoryEntry,
     SocialActor,
@@ -55,6 +56,7 @@ from app.domain.models.plant_identity import (
     SocialAuditEvent,
     SocialAuditSubject,
 )
+from app.domain.models.public_projection import ProjectionSource
 
 #: PS-PI-011, PS-PI-016, §9.5.
 REDIRECT_DAYS = 365
@@ -379,6 +381,30 @@ class PlantIdentityEngine:
         if not allow_regulated and cls.is_regulated(scientific_name, other_names):
             return VisibilityRestriction.REGULATED_SPECIES
         return None if public_profiles_enabled else VisibilityRestriction.PUBLIC_PROFILES_DISABLED
+
+    @classmethod
+    def standing(cls, row: IdentityRow, *, period: str | None, allow_regulated: bool) -> VisibilityRestriction | None:
+        """What keeps the profile from being shown at its level in the ``period`` of the operator's switch."""
+        restriction = cls.restriction(
+            row.scientific_name,
+            row.other_names,
+            allow_regulated=allow_regulated,
+            public_profiles_enabled=period is not None,
+        )
+        if restriction is not None:
+            return restriction
+        is_confirmed = cls.confirmed_level(row.identity, period) == row.identity.visibility
+        return None if is_confirmed else VisibilityRestriction.NOT_CONFIRMED
+
+    @classmethod
+    def decisive(cls, row: IdentityRow, *, period: str | None, allow_regulated: bool) -> ProjectionSource:
+        """What decides whether the profile is shown, without anything that is shown."""
+        restriction = cls.standing(row, period=period, allow_regulated=allow_regulated)
+        return ProjectionSource(
+            row.identity,
+            visibility=cls.effective_visibility(row.identity, restriction),
+            is_regulated=restriction == VisibilityRestriction.REGULATED_SPECIES,
+        )
 
     @staticmethod
     def effective_visibility(identity: PlantIdentity, restriction: VisibilityRestriction | None) -> IdentityVisibility:

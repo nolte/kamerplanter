@@ -2,7 +2,7 @@
 req_id: REQ-055
 title: Plant Identity / Plant Social (Profil, Verlauf, Link teilen, Mastodon verknüpfen, Freigabe, Garten-Konto, Betrieb)
 category: Pflanzen-Profil & Social
-test_count: 49
+test_count: 50
 coverage_areas:
   - Profil anlegen im Link-Pfad (Leerer Zustand, 3 Schritte, Vorschau, Link kopieren, Haushalts-Default, Anstoß)
   - Verlauf mit Herkunftssymbolen, Foto zum Profil, Wochenrückblick
@@ -147,7 +147,7 @@ sind je Fall frisch zu erzeugen.
 **Erwartete Ergebnisse**:
 - Der Beispielsatz wechselt mit dem Umschalter zwischen Ich-Ton und sachlicher Fassung
 - Vorne stehen „Nur in diesem Garten" (vorgewählt) und „Jeder mit dem Link"; „Für alle im Netz auffindbar" ist nicht sichtbar, sondern erst unter „Mehr Optionen"
-- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Dazu die Einträge aus dem Verlauf, die freigegeben sind, mit Tag und Fotos. Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst und den Text deiner Tagebucheinträge." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben." Hervorgehoben steht dabei, dass neue Fotos und Meilensteine sofort auf einem geteilten Profil stehen und wo man das ausschaltet
+- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Dazu die Einträge aus dem Verlauf, die freigegeben sind, mit Tag und Fotos. Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst und den Text deiner Tagebucheinträge." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben." Hervorgehoben steht dabei, dass neue Fotos und Meilensteine meist sofort auf einem geteilten Profil stehen und wo man das ausschaltet
 - Beim ersten Mal erscheint einmalig: „Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Schau kurz drüber." ohne Pflicht-Kästchen
 - Die Vorschau zeigt Lenas eigenes Foto von Mona, vor dem Speichern
 - Die Adresse ist nicht sichtbar (nur unter „Mehr")
@@ -1565,6 +1565,33 @@ Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schr
 
 ---
 
+### TC-055-050: Ein gelöschtes Profil nimmt seine Freigaben mit
+
+**Requirement**: REQ-055 §9.5 — PS-PI-019 (F-44)
+**PS-ACC**: PS-ACC-016
+**Gerät**: Desktop
+**Priority**: High
+**Category**: Zustandswechsel / Datenschutz
+
+**Preconditions**:
+- Leitung ist angemeldet; das geteilte Profil der Pflanze zeigt ein eigenes Foto und ein einzeln freigegebenes Ereignis
+
+**Testschritte**:
+1. Das Profil löschen
+2. Für dieselbe Pflanze ein neues Profil anlegen und teilen
+3. Den neuen Link in einem Fenster ohne Anmeldung öffnen
+4. Einen Meilenstein eintragen und neu laden
+
+**Erwartete Ergebnisse**:
+- Schritt 3: Kein früheres Ereignis und kein Foto daraus ist zu sehen
+- Schritt 4: Der neue Meilenstein erscheint, die früheren Ereignisse weiterhin nicht
+
+**Nachbedingungen**: Das neue Profil ist geteilt und zeigt nur den Meilenstein
+
+**Tags**: [req055, ps-pi-019, ps-acc-016, loeschen, desktop]
+
+---
+
 ## Abdeckungs-Matrix
 
 | PS-ACC / PS-UX | Kriterium (Kurzform) | Testfälle |
@@ -1579,7 +1606,7 @@ Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schr
 | PS-ACC-008 | Rollen (sichtbarer Teil: Gärtnerin ohne Löschen) | TC-055-020 |
 | PS-ACC-009 | Cannabis-Sperre | TC-055-021 |
 | PS-ACC-010 | Verlauf (sichtbarer Teil) | TC-055-006 |
-| PS-ACC-016 | Link-Reichweite, intern = nicht gefunden; Stufe je Ereignis | TC-055-009, TC-055-011, TC-055-048 |
+| PS-ACC-016 | Link-Reichweite, intern = nicht gefunden; Stufe je Ereignis | TC-055-009, TC-055-011, TC-055-048, TC-055-050 |
 | PS-ACC-020 | Gleich erzählen | TC-055-029, TC-055-031 |
 | PS-ACC-021 | Erst fragen / Freigabe | TC-055-030 |
 | PS-ACC-022 | Wochenrückblick | TC-055-008, TC-055-032 |

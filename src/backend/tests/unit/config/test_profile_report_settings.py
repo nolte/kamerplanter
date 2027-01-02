@@ -34,6 +34,8 @@ def test_the_address_of_the_operator_is_one_address(address) -> None:
 LIMITS = (
     "social_public_rate_limit",
     "social_public_rate_limit_global",
+    "social_public_media_rate_limit",
+    "social_public_media_rate_limit_global",
     "rate_limit_profile_report",
     "rate_limit_profile_report_slug",
     "rate_limit_profile_report_global",

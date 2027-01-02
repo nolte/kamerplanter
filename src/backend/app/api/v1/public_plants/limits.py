@@ -1,7 +1,8 @@
 """How much people without an account may ask for (REQ-055 PS-SEC-010, PS-SEC-037; F-42).
 
 Counted before anything is looked up, so the answer "too many" says nothing about what was asked for. In the storage of
-the shared limiter, by hand: pages, their data and pictures have one budget, and there is one for everybody together.
+the shared limiter, by hand: pages and their data have one budget, their pictures another, and each has one for
+everybody together.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from app.config.settings import settings
 logger = structlog.get_logger(__name__)
 
 _READS, _ALL_READS = "public-reads", "public-reads-all"
+_PICTURES, _ALL_PICTURES = "public-pictures", "public-pictures-all"
 _REPORTS, _REPORTS_OF_ONE, _ALL_REPORTS = "profile-reports", "profile-reports-of", "profile-reports-all"
 _EVERYBODY = "everybody"
 _PSEUDONYM_LABEL = b"kamerplanter-report-sender/1"
@@ -50,6 +52,15 @@ def may_read(request: Request) -> bool:
 def spend_public_read(request: Request) -> None:
     """Dependency of the routes that answer with an error body."""
     if not may_read(request):
+        raise PublicReadLimitError
+
+
+def spend_public_picture(request: Request) -> None:
+    """A page asks for its pictures by itself: they must not use up what its reader may open."""
+    if not (
+        _count(settings.social_public_media_rate_limit, _PICTURES, sender_of(request))
+        and _count(settings.social_public_media_rate_limit_global, _ALL_PICTURES, _EVERYBODY)
+    ):
         raise PublicReadLimitError
 
 
