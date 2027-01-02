@@ -409,10 +409,50 @@ _PESTS: list[PestTaxon] = [
         scientific_name="Elophila nymphaeata",
         gbif_taxon_key="5884851",
     ),
+    # #3501 — pests of plant_info.yaml, so that ``preys_on`` can name them.
+    PestTaxon(
+        slug="silverleaf_whitefly",
+        category=PestFindingCategory.PEST,
+        common_name_de="Tabakmottenschildlaus",  # Source: https://de.wikipedia.org/wiki/Tabakmottenschildlaus
+        # "The silverleaf whitefly is one of several species of whitefly"
+        # Source: https://en.wikipedia.org/wiki/Silverleaf_whitefly
+        common_name_en="Silverleaf whitefly",
+        scientific_name="Bemisia tabaci",
+        gbif_taxon_key="2012126",
+    ),
+    PestTaxon(
+        slug="citrus_mealybug",
+        category=PestFindingCategory.PEST,
+        common_name_de="Zitrusschmierlaus",  # Source: https://de.wikipedia.org/wiki/Zitrusschmierlaus
+        # "Planococcus citri, commonly known as the citrus mealybug"
+        # Source: https://en.wikipedia.org/wiki/Planococcus_citri
+        common_name_en="Citrus mealybug",
+        scientific_name="Planococcus citri",
+        gbif_taxon_key="5164206",
+    ),
+    PestTaxon(
+        slug="strawberry_aphid",
+        category=PestFindingCategory.PEST,
+        common_name_de="Erdbeerknotenhaarlaus",  # Source: https://gd.eppo.int/taxon/CHTSFR
+        # "Chaetosiphon fragaefolii, the strawberry aphid, is a bug species"
+        # Source: https://en.wikipedia.org/wiki/Chaetosiphon_fragaefolii
+        common_name_en="Strawberry aphid",
+        scientific_name="Chaetosiphon fragaefolii",
+        gbif_taxon_key="2076486",
+    ),
 ]
 
 # WP-4.2 — Nützlinge (category=beneficial). Werden NIE als Schädling gemeldet
 # (§9.1). ``preys_on`` referenziert pest-Slugs für die WP-8-beneficials-Seed.
+#
+# ``preys_on`` is matched exactly, so it names every SPECIES, never a group (#3501): a
+# relative of a listed pest is not covered by it. A new pair needs two independent sources
+# that name this pest and this enemy, as ``# Source:`` lines above the slug (REQ-010 v1.11;
+# ``tests/unit/migrations/test_pest_beneficial_links.py``). Checked and not linked:
+# waterlily_aphid with hoverfly (one source only) and with lacewing (no source found);
+# cabbage_whitefly with ladybird: Clitostethus arcuatus preys on it, but the sources conflict on
+# control - effective in https://doi.org/10.1111/j.1439-0418.1986.tb00930.x, "unzureichendes
+# Regulationspotential" and given up in the field trials of https://orgprints.org/id/eprint/18149/
 _BENEFICIALS: list[PestTaxon] = [
     PestTaxon(
         slug="ladybird",
@@ -423,7 +463,27 @@ _BENEFICIALS: list[PestTaxon] = [
         scientific_name="Coccinellidae",
         gbif_taxon_key="7782",
         inat_life_stage="Larva",  # close the beneficial-larvae gap (§4.1)
-        preys_on=["aphid", "spider_mite", "mealybug"],
+        preys_on=[
+            "aphid",
+            "spider_mite",
+            "mealybug",
+            # Source: https://ipm.ucanr.edu/agriculture/tomato/green-peach-aphid/
+            # Source: https://doi.org/10.3390/insects15040214
+            "green_peach_aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/tomato/potato-aphid/
+            # Source: https://doi.org/10.1017/s0007485325000288
+            "potato_aphid",
+            # Source: https://doi.org/10.1590/0001-3765201920181001
+            # Source: https://openalex.org/W2992363897
+            "strawberry_aphid",
+            # Source: https://doi.org/10.3390/insects15090633
+            # Source: https://uwm.edu/field-station/bug-of-the-week/waterlily-aphid/
+            "waterlily_aphid",
+            # Cryptolaemus montrouzieri.
+            # Source: https://ipm.ucanr.edu/agriculture/citrus/mealybugs/
+            # Source: https://doi.org/10.3923/pjbs.2010.216.222
+            "citrus_mealybug",
+        ],
     ),
     PestTaxon(
         slug="lacewing",
@@ -434,7 +494,26 @@ _BENEFICIALS: list[PestTaxon] = [
         scientific_name="Chrysopidae",
         gbif_taxon_key="9265",
         inat_life_stage="Larva",  # close the beneficial-larvae gap (§4.1)
-        preys_on=["aphid", "spider_mite", "thrips_frankliniella"],
+        preys_on=[
+            "aphid",
+            "spider_mite",
+            "thrips_frankliniella",
+            # Source: https://ipm.ucanr.edu/agriculture/tomato/green-peach-aphid/
+            # Source: https://doi.org/10.1303/aez.2001.361
+            "green_peach_aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/tomato/potato-aphid/
+            # Source: https://doi.org/10.1111/eea.13223
+            "potato_aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/strawberry/aphids/
+            # Source: https://doi.org/10.1080/09583150600827850
+            "strawberry_aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/avocado/longtailed-mealybug/
+            # Source: https://ojs.openagrar.de/index.php/NachrichtenblattDPD/article/view/3638
+            "mealybug",
+            # Source: https://ipm.ucanr.edu/agriculture/citrus/mealybugs/
+            # Source: https://doi.org/10.3923/pjbs.2010.216.222
+            "citrus_mealybug",
+        ],
     ),
     PestTaxon(
         slug="hoverfly",
@@ -445,7 +524,18 @@ _BENEFICIALS: list[PestTaxon] = [
         scientific_name="Syrphidae",
         gbif_taxon_key="6920",
         inat_life_stage="Larva",  # close the beneficial-larvae gap (§4.1)
-        preys_on=["aphid"],
+        preys_on=[
+            "aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/tomato/green-peach-aphid/
+            # Source: https://doi.org/10.1016/j.biocontrol.2020.104328
+            "green_peach_aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/tomato/potato-aphid/
+            # Source: https://doi.org/10.1017/s0007485325100746
+            "potato_aphid",
+            # Source: https://ipm.ucanr.edu/agriculture/strawberry/aphids/
+            # Source: https://europepmc.org/article/AGR/IND608157913
+            "strawberry_aphid",
+        ],
     ),
     PestTaxon(
         slug="predatory_mite",
@@ -455,7 +545,18 @@ _BENEFICIALS: list[PestTaxon] = [
         common_name_en="Predatory mites",
         scientific_name="Phytoseiidae",
         gbif_taxon_key="3511",
-        preys_on=["spider_mite", "thrips_frankliniella", "thrips_echinothrips"],
+        preys_on=[
+            "spider_mite",
+            "thrips_frankliniella",
+            "thrips_echinothrips",
+            # Amblyseius swirskii, for both whiteflies.
+            # Source: https://cals.cornell.edu/integrated-pest-management/outreach-education/fact-sheets/amblyseius-swirskii-predatory-mite
+            # Source: https://doi.org/10.1007/s10493-014-9873-0
+            "whitefly",
+            # Source: https://cals.cornell.edu/integrated-pest-management/outreach-education/fact-sheets/amblyseius-swirskii-predatory-mite
+            # Source: https://doi.org/10.1023/a:1021559421344
+            "silverleaf_whitefly",
+        ],
     ),
     PestTaxon(
         slug="parasitoid_wasp",
@@ -467,7 +568,16 @@ _BENEFICIALS: list[PestTaxon] = [
         gbif_taxon_key="1365418",
         # Encarsia formosa parasitiert ausschliesslich Weisse Fliege, nicht
         # Blattlaeuse (dafuer waeren Aphidius-Arten zustaendig).
-        preys_on=["whitefly"],
+        # Checked and not linked (#3501):
+        # * silverleaf_whitefly (Bemisia tabaci) - a host, but the sources contradict each
+        #   other on control. For: https://www.koppert.com/crop-protection/biological-pest-control/parasitic-wasps/encarsia-formosa/
+        #   Against: https://biocontrol.entomology.cornell.edu/parasitoids/encarsia.php
+        # * cabbage_whitefly (Aleyrodes proletella) - "not a host":
+        #   https://www.rhs.org.uk/biodiversity/cabbage-whitefly ; Encarsia tricolor is its
+        #   parasitoid: https://doi.org/10.1007/s41348-018-0194-0
+        preys_on=[
+            "whitefly",
+        ],
     ),
 ]
 

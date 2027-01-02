@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import MagicMock
 
 import pytest
 
 from app.data_access.arango import collections as col
+from app.data_access.arango.ipm_repository import ArangoIpmRepository
+from app.domain.services.ipm_service import IpmService
 from app.migrations.framework.runner import run_pending_migrations
 from app.migrations.seed_adventskalender import run_seed_adventskalender
 from app.migrations.seed_data import run_seed
@@ -105,6 +108,32 @@ def test_the_files_rows_and_edges_are_seeded(booted) -> None:
     assert _has_edge(db, col.TARGETS_DISEASE, "Straw Mulch", col.DISEASES, "scientific_name", "Botrytis cinerea")
     # a row the model refuses is skipped, not invented: a chemical treatment without a safety interval
     assert db.collection(col.TREATMENTS).find({"name": "Alcohol Spray"}).count() == 0
+
+
+def test_the_links_to_beneficials_reach_an_installation_from_before_them(booted) -> None:
+    """#3501 — no migration: the next start fills the slug and replaces ``preys_on``."""
+    _counts_after, db = booted
+    db.aql.execute(
+        "FOR p IN pests FILTER p.scientific_name == 'Bemisia tabaci' "
+        "UPDATE p WITH {detection_slug: null, lifecycle_days: 33} IN pests OPTIONS {keepNull: false}"
+    )
+    db.aql.execute("FOR b IN beneficials UPDATE b WITH {preys_on: ['spider_mite']} IN beneficials")
+
+    run_seeds(db, jobs=_jobs())
+
+    service = IpmService(ArangoIpmRepository(db), MagicMock(), MagicMock(), MagicMock())
+    pest = db.collection(col.PESTS).find({"scientific_name": "Bemisia tabaci"}).next()
+    assert (pest["detection_slug"], pest["lifecycle_days"]) == ("silverleaf_whitefly", 33)
+    found = {
+        name: {b.slug for b in service.get_pest_detail(row["_key"])["beneficials"]}
+        for name in ("Bemisia tabaci", "Planococcus citri", "Myzus persicae")
+        for row in db.collection(col.PESTS).find({"scientific_name": name})
+    }
+    assert found == {
+        "Bemisia tabaci": {"predatory_mite"},
+        "Planococcus citri": {"ladybird", "lacewing"},
+        "Myzus persicae": {"ladybird", "lacewing", "hoverfly"},
+    }
 
 
 def test_a_second_run_writes_nothing(booted) -> None:
