@@ -36,7 +36,9 @@ from ._auth_helpers import own_account
 from ._garden_plan_helpers import species, tenant_request, unique_tag, utc_today
 from .pages import PlantPhotoGalleryPage, PlantProfilePage, PublicPlantPage
 
-PHOTO = Path(__file__).parent / "fixtures" / "sample_plant_photo.png"
+_FIXTURES = Path(__file__).parent / "fixtures"
+# Two files: the same bytes again are the same photo to the server, and the gallery would not grow.
+PHOTOS = (_FIXTURES / "sample_plant_photo.png", _FIXTURES / "second_plant_photo.png")
 
 INTERNAL = "Nur in diesem Garten"
 UNLISTED = "Jeder mit dem Link"
@@ -134,7 +136,7 @@ def shared_plant(base_url: str, e2e_seed_data: dict) -> Callable[[str], tuple[st
 def _upload(gallery: PlantPhotoGalleryPage, plant_key: str, count: int) -> None:
     gallery.open(plant_key)
     gallery.open_upload_dialog()
-    gallery.select_file(str(PHOTO))
+    gallery.select_file(str(PHOTOS[count - 1]))
     gallery.wait_for_upload_preview()
     gallery.confirm_upload()
     gallery.wait_for_photo_count(count)

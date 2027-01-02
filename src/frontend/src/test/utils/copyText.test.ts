@@ -6,6 +6,21 @@ import { copyText } from '@/utils/copyText';
 const clipboard = (value: unknown) =>
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value });
 
+/** What a browser does: it asks the page for the data. Returns what ends up on the clipboard. */
+const browserCopies = (look: () => void = () => {}) => {
+  const copied: string[] = [];
+  document.execCommand = vi.fn(() => {
+    look();
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { setData: (_type: string, data: string) => copied.push(data) },
+    });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return true;
+  });
+  return copied;
+};
+
 afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
@@ -31,21 +46,36 @@ describe('copyText', () => {
     button.focus();
     let selected = '';
     let inside = false;
-    document.execCommand = vi.fn(() => {
+    const copied = browserCopies(() => {
       const field = document.activeElement as HTMLTextAreaElement;
       selected = field.value.slice(field.selectionStart, field.selectionEnd);
       inside = field.closest('[role="dialog"]') !== null;
-      return true;
     });
     expect(await copyText('https://x')).toBe(true);
+    expect(copied).toEqual(['https://x']);
     expect([selected, inside]).toEqual(['https://x', true]);
     expect(document.querySelector('textarea')).toBeNull();
     expect(button).toHaveFocus();
   });
 
-  it('says when nothing was copied', async () => {
+  it('copies out of a dialog that lost the focus while it saved', async () => {
     clipboard(undefined);
-    document.execCommand = vi.fn(() => false);
+    document.body.innerHTML = '<div role="dialog"><button disabled>Ja, ok</button></div>';
+    expect(document.activeElement).toBe(document.body);
+    let inside = false;
+    const copied = browserCopies(() => {
+      inside = document.activeElement?.closest('[role="dialog"]') !== null;
+    });
+    expect(await copyText('https://x')).toBe(true);
+    expect([copied, inside]).toEqual([['https://x'], true]);
+  });
+
+  it.each([
+    ['the browser refuses', false],
+    ['it says so, but asked for no text', true],
+  ])('says when nothing was copied: %s', async (_, answer) => {
+    clipboard(undefined);
+    document.execCommand = vi.fn(() => answer);
     expect(await copyText('https://x')).toBe(false);
   });
 });
