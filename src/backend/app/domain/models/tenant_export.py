@@ -122,6 +122,15 @@ class CatalogueRefusal(BaseModel):
     care_plan: str | None = None
 
 
+class EmptiedLinks(BaseModel):
+    """What the records of a garden's past lose, because this installation does not have it (#3510)."""
+
+    #: One per missing entry, with the number of its records.
+    entries: list[CatalogueRefusal] = Field(default_factory=list)
+    #: The records, each counted once whatever it refers to.
+    records: int = 0
+
+
 #: Entries a failed export or import keeps on its record (REQ-056 §8.3, §8.4 v1.9).
 MAX_FAILURE_ENTRIES = 200
 
@@ -280,6 +289,14 @@ class TenantImportRequest(BaseModel):
     missing_catalog_entries: list[str] = Field(default_factory=list)
     #: The catalogue rows the failure names, each with its reason (F-56); ``failure_entries`` holds the same as text.
     catalogue_refusals: list[CatalogueRefusal] = Field(default_factory=list)
+    #: The shared templates and nutrient plans missing here whose link the import leaves empty in records of the past,
+    #: each with the number of these records (#3510): what the pre-check found, and once ``completed`` what the run did.
+    #: Bounded like the refusals; an entry here never refuses.
+    emptied_catalogue_entries: list[CatalogueRefusal] = Field(default_factory=list)
+    #: How many such entries there are, kept or not; ``None`` on a record from before.
+    emptied_catalogue_entries_total: int | None = None
+    #: How many records of the past lose a link, each counted once.
+    emptied_records: int | None = None
     requested_at: datetime
     completed_at: datetime | None = None
     updated_at: datetime | None = None
@@ -420,3 +437,4 @@ class TenantImportOutcome(BaseModel):
     #: roundtrip test); never stored — it would map the source installation's keys.
     key_mapping: dict[str, dict[str, str]] = Field(default_factory=dict)
     nulled_references: int = 0
+    emptied: EmptiedLinks = Field(default_factory=EmptiedLinks)

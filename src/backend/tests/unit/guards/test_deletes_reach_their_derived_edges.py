@@ -107,6 +107,10 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
         "FertilizerService.delete_fertilizer refuses with 409 while a nutrient plan doses the product (F-61)"
     ),
     ("nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
+    ("mixing_result_key", "nutrient_plans"): (
+        "a tank fill keeps the plan it was mixed by; it is a record of the past, whose link every re-import empties "
+        "(#3510, tenant_past_references)"
+    ),
     ("mix_components.substrate_key", "substrates"): (
         "a mix keeps the components it was mixed from; delete_substrate refuses only while a plant or a run uses "
         "the substrate (operator decision D2, #2560) — " + _REIMPORT_REFUSED.removeprefix("open (#2560 predicate 2): ")

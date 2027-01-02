@@ -196,6 +196,20 @@ describe('tenant import page a11y', () => {
     await expectNoA11yViolations(document.body, { minElements: 60 });
   });
 
+  it('the preview that names links of the past has no critical axe violations (#3510)', async () => {
+    (api.getTenantImport as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...preview(false),
+      emptied_catalogue_entries: [
+        { catalogue: 'nutrient_plans', name: 'Coco', reason: 'missing', affected_records: 3 },
+      ],
+      emptied_catalogue_entries_total: 1,
+      emptied_records: 3,
+    });
+    await renderPage('/admin/tenant-imports?import=imp-1');
+    await screen.findByTestId('tenant-import-emptied-links');
+    await expectNoA11yViolations(document.body, { minElements: 60 });
+  });
+
   it('the confirmation dialog of the preview has no critical axe violations', async () => {
     (api.getTenantImport as ReturnType<typeof vi.fn>).mockResolvedValue(preview(false));
     await renderPage('/admin/tenant-imports?import=imp-1');
