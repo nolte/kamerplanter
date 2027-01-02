@@ -68,7 +68,7 @@ For everything else you choose an answer:
 |--------|--------------|
 | **Do not tell** | It does not appear by itself |
 | **Ask first** | It appears only when you release the entry in the history. There is no reminder yet |
-| **Tell at once** | It appears at once, including what Kamerplanter has recorded already. Entries added later never appear by themselves, nor does what was recorded while the profile was paused or an archive |
+| **Tell at once** | It appears at once, including what Kamerplanter has recorded already. Entries added later never appear by themselves, nor does what was recorded while the profile was paused, blocked or an archive |
 
 First you see three questions: special events such as a new leaf, a flower and repotting, watering, and everything else. Under **More settings** you choose for each kind. Rare kinds such as harvest or disease are listed there once the plant has such an entry; from the experience level **Intermediate** on you see all of them.
 

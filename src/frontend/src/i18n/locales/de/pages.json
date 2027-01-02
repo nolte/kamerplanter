@@ -5320,7 +5320,8 @@
       "shown": "Auf dem Profil",
       "hiddenBecause": {
         "profile": "Freigegeben, aber zurzeit sieht nur dein Garten das Profil.",
-        "date": "Freigegeben, aber der Tag würde verraten, was das Profil nicht zeigt: seit wann die Pflanze da ist oder wie lange sie gelebt hat."
+        "date": "Freigegeben, aber der Tag würde verraten, was das Profil nicht zeigt: seit wann die Pflanze da ist oder wie lange sie gelebt hat.",
+        "waiting": "Wartet auf eine Freigabe: Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war."
       },
       "visibility": {
         "title": "Wer darf das sehen?",
@@ -5329,6 +5330,7 @@
         "byHand": "Einzeln gewählt.",
         "rule": "Nach den Regeln",
         "ruleHelp": "Was {{name}} von selbst erzählt, stellst du im Tab „Profil“ ein.",
+        "ruleWaiting": "Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war. Nach den Regeln wartet er weiter und erscheint nicht von selbst.",
         "ruleRetold": "Dieser Eintrag wurde nachgetragen. Die Regeln im Tab „Profil“ zeigen ihn nie von selbst.",
         "public": "Auf dem Profil zeigen",
         "publicHelp": "Mit Tag und Fotos, für alle, die das Profil sehen dürfen. Schau vorher, was auf den Fotos zu sehen ist.",
@@ -5341,7 +5343,7 @@
         "textsFirst": "Es ist nichts gespeichert. Den Titel änderst du im Tagebuch, den Bildtext bei den Fotos. Was sonst gezeigt wird, stellst du im Tab „Profil“ ein.",
         "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen: Gespeichert ist, was hier gewählt ist. Kommt deine Änderung noch verspätet an, kann sich das gleich ändern.",
         "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht gilt deine Wahl schon. Speichere noch einmal, sobald die Verbindung steht.",
-        "conflict": "Es ist nichts gespeichert, weil sich das Profil oder der Eintrag gerade geändert hat. Hier steht jetzt der neue Stand. Versuch es noch einmal.",
+        "conflict": "Es ist nichts gespeichert, weil sich am Profil oder am Eintrag gerade etwas geändert hat. Hier steht jetzt der neue Stand. Wenn es noch passt, versuch es noch einmal.",
         "gone": "Den Eintrag oder das Profil gibt es nicht mehr.",
         "noProfile": "Willst du anderen davon etwas zeigen? Dafür braucht die Pflanze ein Profil.",
         "toProfile": "Zum Profil",
@@ -9744,7 +9746,7 @@
         "mode": {
           "none": "Es erscheint nicht von selbst.",
           "review": "Es erscheint erst, wenn du den Eintrag im Verlauf freigibst. Erinnert wirst du daran noch nicht.",
-          "auto": "Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nicht dabei: Nachgetragenes und was entstand, während das Profil pausiert oder ein Archiv war."
+          "auto": "Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nicht dabei: Nachgetragenes und was entstand, während das Profil pausiert, gesperrt oder ein Archiv war."
         },
         "oneByOne": "Jeden Eintrag kannst du auch einzeln zeigen oder verbergen. Das geht dieser Auswahl vor.",
         "toTimeline": "Zum Verlauf",

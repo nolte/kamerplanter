@@ -138,6 +138,12 @@ describe('what a row says', () => {
       'Freigegeben, aber zurzeit sieht nur dein Garten das Profil. Einzeln gewählt.',
     ],
     [
+      'it was recorded while the profile rested',
+      { hidden_because: 'waiting' },
+      'Nicht gezeigt',
+      'Wartet auf eine Freigabe: Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war. Nach den Regeln.',
+    ],
+    [
       'the day says too much',
       {
         event_type: 'planted',
@@ -281,6 +287,36 @@ describe('choosing for one event', () => {
     );
   });
 
+  it('does not promise that the rules show what waits, and lets somebody release it', async () => {
+    const world = serve(event({ hidden_because: 'waiting' }));
+    const user = await open();
+    await user.click(await button());
+    const dialog = await screen.findByTestId('event-visibility-dialog');
+    expect(dialog).toHaveTextContent(
+      'Nach den Regeln wartet er weiter und erscheint nicht von selbst.',
+    );
+    expect(dialog).not.toHaveTextContent('Was Mona von selbst erzählt');
+    await user.click(within(screen.getByTestId('event-visibility-public')).getByRole('radio'));
+    await user.click(screen.getByTestId('event-visibility-save'));
+    await waitFor(() => expect(status()).toHaveTextContent('Auf dem Profil'));
+    expect(world.sent.map((sent) => sent.visibility)).toEqual(['public']);
+  });
+
+  it('says that an entry waits again when it goes back to the rules', async () => {
+    serve(SHOWN);
+    server.use(
+      http.patch(ONE, () =>
+        HttpResponse.json({ ...event({ hidden_because: 'waiting' }), withheld_texts: [] }),
+      ),
+    );
+    const user = await open();
+    await choose(user, 'rule');
+    await waitFor(() =>
+      expect(screen.getByTestId('timeline-why-e1')).toHaveTextContent('Wartet auf eine Freigabe'),
+    );
+    expect(screen.queryByTestId('event-visibility-dialog')).toBeNull();
+  });
+
   it('works for a plant that left the garden', async () => {
     serve(event());
     await open('grower', { readOnly: true });
@@ -408,7 +444,7 @@ describe('a choice that fails', () => {
     await choose(user, 'public');
     expect(
       await screen.findByText(
-        /^Es ist nichts gespeichert, weil sich das Profil oder der Eintrag gerade geändert hat/,
+        /^Es ist nichts gespeichert, weil sich am Profil oder am Eintrag gerade etwas geändert hat/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('identity-hints-dialog')).toBeNull();

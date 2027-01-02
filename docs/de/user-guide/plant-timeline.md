@@ -78,9 +78,10 @@ Hat die Pflanze ein [Profil](plant-profiles.md), kannst du jeden Eintrag einzeln
     - **Nur in diesem Garten** — der Eintrag bleibt im Garten, auch wenn die Regeln etwas anderes sagen.
 3. Wähle **Speichern**.
 
-Unter der Zeile steht, ob der Eintrag den Regeln folgt oder einzeln gewählt ist. Ist er freigegeben und trotzdem nicht zu sehen, steht dort der Grund:
+Unter der Zeile steht, ob der Eintrag den Regeln folgt oder einzeln gewählt ist. Ist er nicht zu sehen, obwohl er freigegeben ist oder die Regel ihn zeigen würde, steht dort der Grund:
 
 - **Zurzeit sieht nur dein Garten das Profil.** Der Eintrag erscheint, sobald andere das Profil sehen dürfen.
+- **Wartet auf eine Freigabe.** Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war. Er erscheint auch nach den Regeln nicht von selbst; wähle **Auf dem Profil zeigen**.
 - **Der Tag würde verraten, was das Profil nicht zeigt.** Das betrifft das Einpflanzen, das Entfernen und die Vermehrung, wenn dein Profil nicht zeigt, seit wann die Pflanze da ist oder wie lange sie gelebt hat.
 
 Nachgetragene Einträge erscheinen nie von selbst, du kannst sie aber einzeln freigeben. Eine Freigabe gilt für die Fotos, die der Eintrag dabei hatte: Kommt ein Foto dazu, gibst du ihn noch einmal frei. Gibst du einen Titel oder Bildtext mit frei, der nach einer Adresse oder einem Namen aussieht, fragt Kamerplanter nach.

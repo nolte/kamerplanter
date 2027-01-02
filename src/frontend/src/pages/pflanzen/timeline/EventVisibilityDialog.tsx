@@ -61,6 +61,7 @@ export default function EventVisibilityDialog({
   const [stored, setStored] = useState(() => choiceOf(event));
   const [choice, setChoice] = useState(stored);
   const [withheld, setWithheld] = useState<string[]>([]);
+  const [isWaiting, setIsWaiting] = useState(event.hidden_because === 'waiting');
   const [saving, setSaving] = useState(false);
   /** i18n key of what has to be said about the last attempt. */
   const [problemKey, setProblemKey] = useState<string | null>(null);
@@ -86,6 +87,7 @@ export default function EventVisibilityDialog({
         onRead(found);
         setWithheld(found.withheld_texts);
         setStored(choiceOf(found));
+        setIsWaiting(found.hidden_because === 'waiting');
         if (!isTouched.current) setChoice(choiceOf(found));
       },
       // Saving says what is wrong, if anything is.
@@ -122,6 +124,7 @@ export default function EventVisibilityDialog({
       setStored(choiceOf(found));
       setChoice(choiceOf(found));
       setWithheld(found.withheld_texts);
+      setIsWaiting(found.hidden_because === 'waiting');
       setProblemKey(`${TEXTS}.lookedUp`);
     } catch {
       setProblemKey(`${TEXTS}.unknown`);
@@ -168,7 +171,9 @@ export default function EventVisibilityDialog({
   const isSeen = identity.effective_visibility !== 'internal';
   const isRetold = event.origin === 'backfill' || event.origin === 'import';
   const help: Record<Choice, string> = {
-    rule: t(`${TEXTS}.${isRetold ? 'ruleRetold' : 'ruleHelp'}`, { name: identity.display_name }),
+    rule: t(`${TEXTS}.${isWaiting ? 'ruleWaiting' : isRetold ? 'ruleRetold' : 'ruleHelp'}`, {
+      name: identity.display_name,
+    }),
     public: t(`${TEXTS}.${isSeen ? 'publicHelp' : 'publicHelpUnseen'}`),
     internal: t(`${TEXTS}.internalHelp`),
   };

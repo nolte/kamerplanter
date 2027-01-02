@@ -5320,7 +5320,8 @@
       "shown": "On the profile",
       "hiddenBecause": {
         "profile": "Released, but at the moment only your garden sees the profile.",
-        "date": "Released, but the day would reveal what the profile does not show: since when the plant has been here or how long it lived."
+        "date": "Released, but the day would reveal what the profile does not show: since when the plant has been here or how long it lived.",
+        "waiting": "Waiting for its release: the entry or something in it was added while the profile was paused, blocked or an archive."
       },
       "visibility": {
         "title": "Who may see this?",
@@ -5329,6 +5330,7 @@
         "byHand": "Chosen for this entry.",
         "rule": "Follow the rules",
         "ruleHelp": "You choose in the “Profile” tab what {{name}} tells by itself.",
+        "ruleWaiting": "The entry or something in it was added while the profile was paused, blocked or an archive. Under the rules it keeps waiting and does not appear by itself.",
         "ruleRetold": "This entry was added later. The rules in the “Profile” tab never show it by themselves.",
         "public": "Show on the profile",
         "publicHelp": "With the day and photos, to everybody who may see the profile. Check first what the photos show.",
@@ -5341,7 +5343,7 @@
         "textsFirst": "Nothing was saved. You change the title in the diary and the picture text in the photos. What else is shown is set in the “Profile” tab.",
         "lookedUp": "There was no clear answer, so we had a look: what is chosen here is what is saved. If your change arrives late, this can still change in a moment.",
         "unknown": "We do not know whether this was saved. Your choice may already apply. Save again once the connection is back.",
-        "conflict": "Nothing was saved, because the profile or the entry changed just now. This is how it is now. Please try again.",
+        "conflict": "Nothing was saved, because something about the profile or the entry changed just now. This is how it is now. If it still fits, please try again.",
         "gone": "The entry or the profile no longer exists.",
         "noProfile": "Would you like to show others some of this? The plant needs a profile for that.",
         "toProfile": "Go to the profile",
@@ -9744,7 +9746,7 @@
         "mode": {
           "none": "It does not appear by itself.",
           "review": "It appears only when you release the entry in the history. There is no reminder yet.",
-          "auto": "It appears at once, including what Kamerplanter has recorded already. Not included: entries added later, and what was recorded while the profile was paused or an archive."
+          "auto": "It appears at once, including what Kamerplanter has recorded already. Not included: entries added later, and what was recorded while the profile was paused, blocked or an archive."
         },
         "oneByOne": "You can also show or hide each entry on its own. That comes before this choice.",
         "toTimeline": "Go to the history",

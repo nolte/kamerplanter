@@ -78,9 +78,10 @@ If the plant has a [profile](plant-profiles.md), you can show or hide each entry
     - **Only in this garden** — the entry stays in the garden, even if the rules say something else.
 3. Choose **Save**.
 
-Below the row it says whether the entry follows the rules or was chosen on its own. If it is released and still cannot be seen, the reason is given there:
+Below the row it says whether the entry follows the rules or was chosen on its own. If it cannot be seen although it is released or its rule would show it, the reason is given there:
 
 - **At the moment only your garden sees the profile.** The entry appears as soon as others may see the profile.
+- **Waiting for its release.** The entry or something in it was added while the profile was paused, blocked or an archive. It does not appear by itself under the rules either; choose **Show on the profile**.
 - **The day would reveal what the profile does not show.** This concerns planting, removal and propagation, if your profile does not show since when the plant has been here or how long it lived.
 
 Entries added later never appear by themselves, but you can release them one by one. A release covers the photos the entry had: when a photo is added, you release it again. If you also release a title or picture text that looks like an address or a name, Kamerplanter asks you.

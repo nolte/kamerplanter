@@ -76,6 +76,7 @@ describe('the three questions', () => {
     const sent = world.calls[0].body as { rules: Record<PlantEventType, { mode: EventMode }> };
     expect(world.calls[0]).toMatchObject({ method: 'PUT', part: 'policy' });
     expect(Object.keys(sent.rules)).toHaveLength(23);
+    expect(sent).toMatchObject({ show_own_actions_immediately: true, base_revision: 3 });
     const told = Object.entries(sent.rules).filter(([, rule]) => rule.mode === 'auto');
     expect(told.map(([type]) => type).sort()).toEqual(
       Object.entries(policy().defaults)
@@ -463,12 +464,16 @@ describe('the events of the preview', () => {
 });
 
 describe('a profile that tells nothing new', () => {
-  it.each(['paused', 'archived'] as const)(
+  it.each(['paused', 'archived', 'suspended'] as const)(
     'says what happens to new entries (%s)',
     async (status) => {
       serveProfile({ stored: { ...SHARED, status } });
       await open();
-      const banner = status === 'paused' ? 'identity-paused-banner' : 'identity-archive-banner';
+      const banner = {
+        paused: 'identity-paused-banner',
+        archived: 'identity-archive-banner',
+        suspended: 'identity-suspended-banner',
+      }[status];
       expect(screen.getByTestId(banner)).toHaveTextContent(
         'Was jetzt dazukommt, erscheint nicht von selbst, auch später nicht.',
       );

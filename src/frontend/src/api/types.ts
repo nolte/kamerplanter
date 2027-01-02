@@ -195,8 +195,11 @@ export interface PlantTimelineEvent {
   visibility_set_by_hand: boolean;
   /** `public` exactly when the profile shows the event, also to people with the link only. */
   effective_visibility: 'internal' | 'public';
-  /** Why an event with the level `public` is not shown: nobody outside sees the profile, or not this date. */
-  hidden_because: 'profile' | 'date' | null;
+  /**
+   * Why an event with the level `public` is not shown: nobody outside sees the profile, or not this date. `waiting`,
+   * with the level `internal`: its rule would show it, but it was recorded while the profile rested.
+   */
+  hidden_because: 'profile' | 'date' | 'waiting' | null;
   /** `null` when the record is gone. */
   source_ref: { collection: string; key: string } | null;
   /** Title of the diary entry. */

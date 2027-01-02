@@ -68,7 +68,7 @@ Für alles andere wählst du eine Antwort:
 |---------|--------------|
 | **Nicht erzählen** | Es erscheint nicht von selbst |
 | **Erst fragen** | Es erscheint erst, wenn du den Eintrag im Verlauf freigibst. Eine Erinnerung daran gibt es noch nicht |
-| **Gleich erzählen** | Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nachgetragenes erscheint nie von selbst, und was entstand, während das Profil pausiert oder ein Archiv war, auch nicht |
+| **Gleich erzählen** | Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nachgetragenes erscheint nie von selbst, und was entstand, während das Profil pausiert, gesperrt oder ein Archiv war, auch nicht |
 
 Zuerst siehst du drei Fragen: besondere Ereignisse wie neues Blatt, Blüte und Umtopfen, das Gießen und alles andere. Unter **Mehr einstellen** wählst du für jede Art einzeln. Seltene Arten wie Ernte oder Krankheit stehen dort, sobald die Pflanze so einen Eintrag hat; ab der Erfahrungsstufe **Fortgeschritten** siehst du alle.
 

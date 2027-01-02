@@ -234,7 +234,7 @@ export default function ProfileCard({
       <Notices>
         {isBlocked && (
           <Alert severity="error" data-testid="identity-suspended-banner">
-            {t(`${CARD}.notice.suspended`)}
+            {t(`${CARD}.notice.suspended`)} {t(`${CARD}.notice.nothingNew`)}
           </Alert>
         )}
         {status === 'archived' && (
