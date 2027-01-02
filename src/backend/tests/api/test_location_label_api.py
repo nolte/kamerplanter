@@ -176,13 +176,13 @@ class TestTheBedLabel:
 
         assert response.status_code == 200, response.text
         # The link of the QR code is the URL the code encodes (one string, `location_label_url`).
-        assert set(_link_uris(response.content)) == {f"{_APP}/standorte/sites/site_own/plan?mode=field&bed=bed_1"}
+        assert set(_link_uris(response.content)) == {f"{_APP}/t/own/standorte/sites/site_own/plan?mode=field&bed=bed_1"}
 
     def test_another_location_opens_its_own_page_and_prints_no_area_of_zero(self, client) -> None:
         response = client().get(f"{_BASE}/shed", params={"locale": "en"})
 
         assert response.status_code == 200, response.text
-        assert set(_link_uris(response.content)) == {f"{_APP}/standorte/locations/shed"}
+        assert set(_link_uris(response.content)) == {f"{_APP}/t/own/standorte/locations/shed"}
         lines = pdf_text(response.content).splitlines()
         assert "Location label" in lines and "Type: Room" in lines
         assert not [line for line in lines if line.startswith("Area")]
