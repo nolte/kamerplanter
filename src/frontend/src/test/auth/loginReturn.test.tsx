@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import ProtectedRoute from '@/auth/ProtectedRoute';
 import PublicOnlyRoute from '@/auth/PublicOnlyRoute';
 import LoginPage from '@/pages/auth/LoginPage';
+import GardenLinkPage from '@/pages/tenants/GardenLinkPage';
 import { logoutUser } from '@/store/slices/authSlice';
 import {
   forgetLoginReturn,
@@ -27,10 +28,33 @@ import { postLoginPath } from '@/utils/pendingInvitation';
 import { createTestStore } from '../helpers';
 
 const BED_LINK = '/standorte/sites/site_1/plan?mode=field&bed=bed_7';
+/** Printed since #3523: the garden in front of the same path. */
+const GARDEN_BED_LINK = `/t/mein-garten${BED_LINK}`;
+const GARDEN = {
+  key: 't-1',
+  slug: 'mein-garten',
+  name: 'Mein Garten',
+  tenant_type: 'personal',
+  role: 'lead',
+};
 
 function authStore(isAuthenticated: boolean) {
   return createTestStore({
-    auth: { user: null, accessToken: null, isAuthenticated, isLoading: false, error: null, initialized: true },
+    auth: {
+      user: null,
+      accessToken: null,
+      isAuthenticated,
+      isLoading: false,
+      error: null,
+      initialized: true,
+    },
+    tenants: {
+      activeTenant: GARDEN,
+      myTenants: [GARDEN],
+      isLoading: false,
+      loaded: true,
+      error: null,
+    },
   });
 }
 
@@ -40,7 +64,11 @@ function renderApp(entry: string, isAuthenticated: boolean) {
       {
         element: <ProtectedRoute />,
         children: [
-          { path: '/standorte/sites/:key/plan', element: <p data-testid="field-mode">field mode</p> },
+          {
+            path: '/standorte/sites/:key/plan',
+            element: <p data-testid="field-mode">field mode</p>,
+          },
+          { path: '/t/:slug/*', element: <GardenLinkPage /> },
           { path: '/dashboard', element: <p data-testid="dashboard">dashboard</p> },
         ],
       },
@@ -75,8 +103,11 @@ describe('return to the page asked for after the sign-in (UI-NFR-014 R-009/R-010
     expect(new URLSearchParams(router.state.location.search).get('returnTo')).toBe(BED_LINK);
   });
 
-  it('signs in and opens the bed in field mode, not the dashboard', async () => {
-    const { router } = renderApp(BED_LINK, false);
+  it.each([
+    ['a label with the garden (#3523)', GARDEN_BED_LINK],
+    ['a label printed before', BED_LINK],
+  ])('signs in and opens the bed in field mode, not the dashboard: %s', async (_label, link) => {
+    const { router } = renderApp(link, false);
     await screen.findByTestId('login-return-hint');
 
     await userEvent.type(screen.getByLabelText(/E-Mail/), 'gaertner@example.org');
@@ -158,9 +189,9 @@ describe('only a same-origin app path is followed (UI-NFR-014 R-011)', () => {
 
   it('builds the plain login for a page nothing returns to', () => {
     expect(loginPathFor({ pathname: '/', search: '' })).toBe('/login');
-    expect(loginPathFor({ pathname: '/standorte/sites/s1/plan', search: '?mode=field&bed=b1' })).toBe(
-      '/login?returnTo=%2Fstandorte%2Fsites%2Fs1%2Fplan%3Fmode%3Dfield%26bed%3Db1',
-    );
+    expect(
+      loginPathFor({ pathname: '/standorte/sites/s1/plan', search: '?mode=field&bed=b1' }),
+    ).toBe('/login?returnTo=%2Fstandorte%2Fsites%2Fs1%2Fplan%3Fmode%3Dfield%26bed%3Db1');
     forgetLoginReturn();
   });
 });
