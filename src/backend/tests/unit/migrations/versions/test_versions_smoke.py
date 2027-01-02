@@ -294,7 +294,7 @@ class _NoopDb:
         return True
 
     def delete_collection(self, name: str) -> bool:
-        # v0125 (F-39): its down removes the two collections it created, here empty.
+        # v0125 (F-39): its down removes the two collections it created, here empty; v0126 (F-42) the one it created.
         return True
 
     def has_graph(self, name: str) -> bool:
@@ -341,9 +341,9 @@ class TestVersionSmoke:
     #: none; v0120 (#3468) removes the ``descended_from`` edges it marked; v0121 (#3456)
     #: puts back the toxicity values it kept on the row; v0122 (F-26) removes the events told afterwards;
     #: v0123 (F-61) empties the tenant of the plan steps it marked; v0124 (F-55) removes its two computed fields;
-    #: v0125 (F-39) removes its two collections while they are empty.
+    #: v0125 (F-39) removes its two collections while they are empty; v0126 (F-42) removes its collection.
     _REVERSIBLE_BESIDES_BASELINE = frozenset(
-        {"0104", "0110", "0111", "0112", "0118", "0119", "0120", "0121", "0122", "0123", "0124", "0125"}
+        {"0104", "0110", "0111", "0112", "0118", "0119", "0120", "0121", "0122", "0123", "0124", "0125", "0126"}
     )
 
     def test_baseline_and_the_declared_marker_migrations_are_the_only_reversible(self):

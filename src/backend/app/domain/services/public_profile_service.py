@@ -1,0 +1,86 @@
+"""Public plant profiles for visitors without an account (REQ-055 §23.6, PS-SEC-010, PS-SOC-064; F-42)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import structlog
+from pydantic import ValidationError
+
+from app.common.enums import ProfileReportReason
+from app.common.log_privacy import loggable_error
+from app.domain.interfaces.email_service import IEmailService
+from app.domain.models.public_projection import PublicPage
+from app.domain.services.plant_identity_service import PlantIdentityService
+
+logger = structlog.get_logger(__name__)
+
+#: Fixed: nothing a visitor typed gets into a header of the mail.
+_REPORT_SUBJECT = "Kamerplanter: report about a plant profile"
+
+
+@dataclass(frozen=True)
+class ProfileReport:
+    reason: ProfileReportReason
+    message: str
+    post_url: str | None
+
+
+class PublicProfileService:
+    def __init__(
+        self, identities: PlantIdentityService, email: IEmailService, *, operator_email: str, app_base_url: str
+    ) -> None:
+        self._identities = identities
+        self._email = email
+        self._operator_email = operator_email
+        self._app_base_url = app_base_url.rstrip("/")
+
+    def page(self, slug: str, token: str | None) -> PublicPage | None:
+        """What the address shows, or ``None``: whatever stands in the way, also a failure of this installation.
+
+        Another answer would tell a stranger that there is something at this address.
+        """
+        try:
+            return self._identities.public_page(slug, token)
+        except Exception as exc:  # noqa: BLE001 - see above
+            # A record that cannot be read is quoted in the text of its error.
+            error = type(exc).__name__ if isinstance(exc, ValidationError) else loggable_error(exc)
+            logger.warning("public_profile_unreadable", error=error)
+            return None
+
+    def deliver_report(self, slug: str, token: str | None, report: ProfileReport) -> None:
+        """Mail a report to the operator, if its sender can see the profile. After the answer, which is always the same.
+
+        Nothing about the sender is in it or stored, and a mail that cannot be sent is gone.
+        """
+        page = self.page(slug, token)
+        if page is None:
+            return
+        try:
+            self._email.send_plain_text_email(self._operator_email, _REPORT_SUBJECT, self._text(page, report))
+        except Exception as exc:  # noqa: BLE001 - there is nobody to tell
+            logger.error("profile_report_not_sent", error_type=type(exc).__name__)
+
+    def _text(self, page: PublicPage, report: ProfileReport) -> str:
+        written = _printable(report.message).split("\n") if report.message else ["(no text)"]
+        if report.post_url:
+            written = [f"Concerns: {_printable(report.post_url)}", *written]
+        return "\n".join(
+            [
+                "Somebody reports this plant profile:",
+                f"{self._app_base_url}/p/{page.slug}",
+                "",
+                f"Reason: {report.reason.value}",
+                "",
+                "What they wrote. It is not checked; be careful with links in it:",
+                *(f"> {line}" for line in written),
+                "",
+                f"You can block the profile under {self._app_base_url}/admin/platform. Its address there: {page.slug}",
+                "",
+                "Nothing is known about the sender.",
+            ]
+        )
+
+
+def _printable(text: str) -> str:
+    return "".join(c for c in text.replace("\r\n", "\n") if c == "\n" or c.isprintable())

@@ -188,6 +188,22 @@ services:
       # same value as the celery-worker's. Rotatable.
       LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT:-}
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
+      # How mail leaves the house: console (the log only), smtp or resend.
+      EMAIL_ADAPTER: ${EMAIL_ADAPTER:-console}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@kamerplanter.example}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-noreply@kamerplanter.example}
+      # REQ-055 — public plant profiles. Unset: off, because this stack runs in
+      # light mode. Read "Public plant profiles" in the admin guide first: only
+      # /p/, /api/v1/public/ and the static files may be reachable from outside.
+      SOCIAL_PUBLIC_PROFILES_ENABLED: ${SOCIAL_PUBLIC_PROFILES_ENABLED:-}
+      # Where reports about public profiles go; needs smtp or resend above.
+      OPERATOR_CONTACT_EMAIL: ${OPERATOR_CONTACT_EMAIL:-}
       KAMERPLANTER_MODE: light
       # #777 — optional error tracking. Unset by default: no DSN, no SDK
       # initialisation, no behavioural change. Set SENTRY_DSN in .env to enable.

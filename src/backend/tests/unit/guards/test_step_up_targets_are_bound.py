@@ -41,7 +41,8 @@ _ENTRIES = {"verify", "issue_code", "admit_reauth", "issue_reauth_token"}
 #: 16 since #2032 (``admin_change_membership_role``, ``change_member_role``, ``remove_member``);
 #: 17 since #2106 (``admin_add_membership``).
 EXPECTED_CALL_SITES = (
-    24  # +1 plant_identity_deletion (F-39: PlantIdentityService.delete, bound to the profile);
+    25  # +1 plant_identity_deletion (F-39: PlantIdentityService.delete, bound to the profile);
+    # +1 plant_identity_moderation (F-42: PlantProfileModerationService, block and release, bound to the profile);
     # +1 light_mode_takeover (#1855 SEC-003: ModeSwitchService.decide_takeover, bound to the light-mode tenant);
     # +1 tenant_erasure_cancel (#2123); +3 service_account_change (#2137: create, rotate, remove);
     # +1 change_member_scopes (MT-045.2, #2144: the scope change passes tenant_member_role_change, bound to the
@@ -155,6 +156,13 @@ CONDITIONAL_STEP_UPS = {
     "domain/services/user_service.py::admin_update_user": "changes_trust",
     # Operator decision 2027-01-01: where nobody signs in, the typed address of the profile is enough (PS-SEC-014).
     "domain/services/plant_identity_service.py::delete": "self._sign_in_required",
+    # Where nobody signs in there is no sign-in to confirm; the operator confirms the act in the dialog (REQ-055 §9.5).
+    "domain/services/plant_profile_moderation_service.py::_act": "self._sign_in_required",
+}
+#: The ones that do so because of the mode.
+ASK_FOR_THE_MODE = {
+    "domain/services/plant_identity_service.py::delete",
+    "domain/services/plant_profile_moderation_service.py::_act",
 }
 #: How a function could ask for the mode of the installation.
 _MODE = {"kamerplanter_mode", "light_mode", "_light_mode", "is_light_mode", "sign_in_required", "_sign_in_required"}
@@ -191,14 +199,14 @@ def _conditions(source: str) -> dict[str, tuple[str, bool]]:
     return found
 
 
-def test_only_the_deletion_of_a_profile_asks_for_the_mode() -> None:
+def test_only_acts_on_plant_profiles_ask_for_the_mode() -> None:
     found = {
         f"{path.relative_to(APP)}::{name}": seen
         for path in sorted(APP.rglob("*.py"))
         for name, seen in _conditions(path.read_text(encoding="utf-8")).items()
     }
     assert {name: condition for name, (condition, _) in found.items() if condition} == CONDITIONAL_STEP_UPS
-    assert {name for name, (_, mode) in found.items() if mode} == {"domain/services/plant_identity_service.py::delete"}
+    assert {name for name, (_, mode) in found.items() if mode} == ASK_FOR_THE_MODE
     verifier = (APP / "domain/services/step_up_service.py").read_text(encoding="utf-8")
     assert not _names(ast.parse(verifier)) & _MODE, "the verifier itself would exempt every act"
 
@@ -212,7 +220,7 @@ def test_the_mode_comes_from_the_settings_of_the_server() -> None:
         for keyword in node.keywords
         if keyword.arg == "sign_in_required"
     ]
-    assert given == ["settings.kamerplanter_mode != 'light'"]
+    assert given == ["settings.kamerplanter_mode != 'light'"] * len(ASK_FOR_THE_MODE)
 
 
 def test_both_ways_to_skip_a_step_up_are_seen() -> None:

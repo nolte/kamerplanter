@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from threading import Barrier
+from threading import Barrier, Event
 from time import sleep
 from typing import Any
 
@@ -12,7 +12,14 @@ import pytest
 
 from app.api.v1.auth.router import limiter
 from app.common import dependencies
-from app.common.enums import IdentityStatus, IdentityVisibility, OldSlugMode, TenantRole
+from app.common.enums import (
+    IdentityStatus,
+    IdentityVisibility,
+    OldSlugMode,
+    ProfileReleaseReason,
+    SecurityAuditAction,
+    TenantRole,
+)
 from app.common.exceptions import (
     IdentityExistsError,
     IdentitySlugTakenError,
@@ -26,6 +33,8 @@ from app.data_access.arango import plant_identity_repository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.domain.engines.password_engine import PasswordEngine
+from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+from app.domain.services.security_audit_service import SecurityAuditService
 from app.domain.services.step_up_service import StepUpVerifier
 from app.tasks.retention_tasks import purge_plant_identity_addresses, purge_social_audit_events
 from tests.support.arango_integration import run_database_name
@@ -421,7 +430,7 @@ def test_the_fourth_change_in_thirty_days_is_refused(db) -> None:
 
 
 @pytest.mark.parametrize("level", ["unlisted", "public"])
-def test_no_level_above_internal_while_no_page_exists(db, level) -> None:
+def test_no_level_above_internal_while_the_switch_is_off(db, level) -> None:
     garden = Garden(db)
     garden.call("POST", "p1")
     refused = garden.call("PUT", "p1", "/visibility", visibility=level, allow_indexing=False)
@@ -507,6 +516,55 @@ def test_the_profile_of_a_plant_that_left_stays_archived(db) -> None:
     garden.call("POST", "p1", "/status", status="archived")
     db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "removed_on": "2026-05-01"})
     assert _error(garden.call("POST", "p1", "/status", status="active")) == (422, "identity.invalid_transition")
+
+
+@pytest.mark.parametrize("who", ["garden", "operator"])
+def test_a_plant_that_leaves_while_its_profile_comes_back_takes_it_along(db, monkeypatch, who: str) -> None:
+    """Either one may be first; afterwards no profile is active whose plant is gone."""
+    repo = ArangoPlantIdentityRepository(db)
+    service_over(db).create("p1", {}, tenant_key=A, actor=ME)
+    service_over(db).set_status("p1", IdentityStatus.ARCHIVED, tenant_key=A, actor=ME)
+    if who == "operator":
+        key = profile_of(db, "p1")["_key"]
+        db.collection(col.PLANT_IDENTITIES).update(
+            {"_key": key, "status": "suspended", "status_reason": "operator", "status_before_block": "active"}
+        )
+    store = plant_identity_repository.store_change
+    decided = Event()
+
+    def slow_store(*args, **kwargs):
+        decided.set()
+        sleep(0.5)  # long enough for the plant to leave meanwhile, if anything let it
+        return store(*args, **kwargs)
+
+    monkeypatch.setattr(plant_identity_repository, "store_change", slow_store)
+
+    def comes_back():
+        if who == "garden":
+            return service_over(db).set_status("p1", IdentityStatus.ACTIVE, tenant_key=A, actor=ME)
+        return repo.change_as_operator(
+            key,
+            lambda identity, gone: PlantIdentityEngine.release(
+                identity, ProfileReleaseReason.MISTAKE, plant_removed=gone
+            ),
+            actor_key="operator",
+            audit=lambda identity, _done: SecurityAuditService.profile_moderation_entry(
+                action=SecurityAuditAction.PLANT_PROFILE_RELEASED,
+                actor_user_key="operator",
+                tenant_key=identity.tenant_key,
+                identity_key=key,
+                reason="released",
+            ),
+        )
+
+    def leaves():
+        assert decided.wait(10)
+        return ArangoPlantInstanceRepository(db).update_fields("p1", {"removed_on": "2026-05-01"})
+
+    _at_once(comes_back, leaves)
+
+    assert db.collection(col.PLANT_INSTANCES).get("p1")["removed_on"] == "2026-05-01"
+    assert profile_of(db, "p1")["status"] == "archived"
 
 
 def test_the_list_is_the_gardens_own_and_paged(db) -> None:
@@ -656,7 +714,7 @@ def test_the_nightly_tasks_keep_the_periods(db, monkeypatch) -> None:
             {"former_plant_instance_key": plant}, {"deleted_at": (now - timedelta(days=days)).isoformat()}
         )
     # The two log rows name an account that this database does not have.
-    assert purge_plant_identity_addresses() == {"profiles": 0, "tombstones": 1, "leftovers": 2}
+    assert purge_plant_identity_addresses() == {"profiles": 0, "tombstones": 1, "leftovers": 2, "locks": 0}
     first, second, *_ = audit(db)
     for row, days in ((first, 366), (second, 364)):
         db.collection(col.SOCIAL_AUDIT_EVENTS).update(
@@ -673,8 +731,15 @@ WRITES = [
     ("PUT", "/slug", {"public_slug": "other"}),
     ("PUT", "/visibility", {"visibility": "internal"}),
     ("POST", "/status", {"status": "paused"}),
+    ("POST", "/link/rotate", {}),
     ("DELETE", "", {"confirm_slug": "mona"}),
 ]
+
+
+def test_the_link_with_its_secret_is_for_those_who_may_change_the_profile(db) -> None:
+    Garden(db).call("POST", "p1", public_slug="mona")
+    asked = {role: Garden(db, role=role).call("GET", "p1", "/share-link").status_code for role in (VIEWER, GROWER)}
+    assert asked == {VIEWER: 403, GROWER: 200}
 
 
 @pytest.mark.parametrize(("method", "part", "body"), WRITES, ids=lambda v: str(v))
@@ -688,7 +753,9 @@ def test_a_viewer_reads_only_and_a_grower_does_not_delete(db, method, part, body
 
 
 @pytest.mark.parametrize(
-    ("method", "part", "body"), [("GET", "", {}), ("GET", "/preview", {}), *WRITES], ids=lambda v: str(v)
+    ("method", "part", "body"),
+    [("GET", "", {}), ("GET", "/preview", {}), ("GET", "/share-link", {}), *WRITES],
+    ids=lambda v: str(v),
 )
 def test_a_foreign_plant_answers_like_a_missing_one(db, method, part, body) -> None:
     Garden(db, B).call("POST", "b1", public_slug="mona")

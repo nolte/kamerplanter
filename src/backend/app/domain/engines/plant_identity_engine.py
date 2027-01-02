@@ -14,6 +14,8 @@ from app.common.enums import (
     IdentityStatusReason,
     IdentityVisibility,
     OldSlugMode,
+    ProfileBlockReason,
+    ProfileReleaseReason,
     SlugEntryMode,
     SocialActorKind,
     SocialAuditAction,
@@ -21,6 +23,7 @@ from app.common.enums import (
 )
 from app.common.exceptions import (
     IdentityInvalidTransitionError,
+    IdentityNotUnlistedError,
     IdentitySlugChangeLimitError,
     IdentitySlugInvalidError,
     IdentitySlugReservedError,
@@ -252,6 +255,31 @@ class PlantIdentityEngine:
         """The secret part of the link to an unlisted profile: 32 characters, 128 bit."""
         return secrets.token_hex(16)
 
+    @classmethod
+    def rotate_link(cls, identity: PlantIdentity) -> IdentityChange:
+        """Another secret part; the old link and the old picture addresses end (PS-PRI-016).
+
+        Also while the operator blocks the profile: whoever wants a link to stop working need not wait for that.
+        """
+        cls._require_kept(identity)
+        if identity.visibility != IdentityVisibility.UNLISTED:
+            raise IdentityNotUnlistedError
+        changes = {
+            "unlisted_access_token": cls.new_access_token(),
+            "publication_epoch": identity.publication_epoch + 1,
+        }
+        return IdentityChange(
+            cls._with(identity, changes), SocialAuditAction.IDENTITY_LINK_ROTATED, SocialAuditDetails()
+        )
+
+    @staticmethod
+    def leads_on(identity: PlantIdentity, slug: str, *, now: datetime) -> bool:
+        """Whether ``slug`` is an earlier address of the profile that still leads to the current one."""
+        return any(
+            entry.slug == slug and entry.mode == SlugEntryMode.REDIRECT and entry.valid_until > now
+            for entry in identity.slug_history
+        )
+
     # ── Fields ────────────────────────────────────────────────────────
 
     @staticmethod
@@ -284,6 +312,15 @@ class PlantIdentityEngine:
         details = SocialAuditDetails(fields=sorted(emptied)) if emptied else None
         return IdentityChange(cls._with(identity, emptied), SocialAuditAction.IDENTITY_CHANGED, details)
 
+    @classmethod
+    def with_checked_names(cls, change: IdentityChange, digests: Collection[str]) -> IdentityChange:
+        """``change``, and the garden answered for the own names with these digests."""
+        wanted = sorted(digests)
+        if wanted == change.identity.checked_names:
+            return change
+        details = change.details or SocialAuditDetails(fields=["checked_names"])
+        return IdentityChange(cls._with(change.identity, {"checked_names": wanted}), change.action, details)
+
     # ── Visibility ────────────────────────────────────────────────────
 
     @staticmethod
@@ -314,24 +351,45 @@ class PlantIdentityEngine:
         return IdentityVisibility.INTERNAL if hidden else identity.visibility
 
     @staticmethod
+    def confirmed_level(identity: PlantIdentity, period: str | None) -> IdentityVisibility:
+        """The level somebody chose in the current ``period`` of the operator's switch (``None``: it is off).
+
+        It says nothing about a block of the profile or its species: both can end, and then this level applies.
+        """
+        is_confirmed = period is not None and identity.level_chosen_in == period
+        return identity.visibility if is_confirmed else IdentityVisibility.INTERNAL
+
+    @staticmethod
     def is_raise(old: IdentityVisibility, new: IdentityVisibility) -> bool:
         """Whether more people would see the profile at ``new``."""
         return _LEVELS.index(new) > _LEVELS.index(old)
 
     @classmethod
     def change_visibility(
-        cls, identity: PlantIdentity, visibility: IdentityVisibility, *, allow_indexing: bool, now: datetime
+        cls,
+        identity: PlantIdentity,
+        visibility: IdentityVisibility,
+        *,
+        allow_indexing: bool,
+        period: str | None,
+        now: datetime,
     ) -> IdentityChange:
+        """Choose the level in this ``period`` of the operator's switch.
+
+        The level the profile has already counts as chosen anew when it is from another period: it is published again,
+        so the link and the picture addresses are new ones.
+        """
         cls._require_kept(identity)
-        if cls.is_raise(identity.visibility, visibility):
+        shown = visibility != IdentityVisibility.INTERNAL
+        if cls.is_raise(cls.confirmed_level(identity, period), visibility):
             cls._require_not_blocked(identity)
         changes: dict[str, Any] = {}
         details = SocialAuditDetails()
-        if visibility != identity.visibility:
-            shown = visibility != IdentityVisibility.INTERNAL
+        if visibility != identity.visibility or (shown and identity.level_chosen_in != period):
             unlisted = visibility == IdentityVisibility.UNLISTED
             changes = {
                 "visibility": visibility,
+                "level_chosen_in": period if shown else None,
                 "publication_epoch": identity.publication_epoch + 1,
                 "unlisted_access_token": cls.new_access_token() if unlisted else None,
                 "published_at": identity.published_at or (now if shown else None),
@@ -344,6 +402,51 @@ class PlantIdentityEngine:
         return IdentityChange(
             cls._with(identity, changes), SocialAuditAction.IDENTITY_CHANGED, details if changes else None
         )
+
+    # ── The platform's block ──────────────────────────────────────────
+
+    @classmethod
+    def block(cls, identity: PlantIdentity, reason: ProfileBlockReason) -> IdentityChange:
+        """The operator blocks the profile (§9.5). Its chosen level stays; its picture addresses end."""
+        if identity.status not in (IdentityStatus.ACTIVE, IdentityStatus.PAUSED, IdentityStatus.ARCHIVED):
+            raise IdentityInvalidTransitionError(identity.status, IdentityStatus.SUSPENDED)
+        remembering = cls._with(identity, {"status_before_block": identity.status})
+        change = cls._to_status(remembering, IdentityStatus.SUSPENDED, IdentityStatusReason.OPERATOR)
+        return cls._by_operator(change, reason)
+
+    @classmethod
+    def release(cls, identity: PlantIdentity, reason: ProfileReleaseReason, *, plant_removed: bool) -> IdentityChange:
+        """The operator lifts the block: at the profile, or at what is left of a deleted one (PS-PI-017).
+
+        It is what it was before the block: one the garden had paused stays paused. A profile whose plant left the
+        garden meanwhile goes to the archive. Who sees it is what the garden chose.
+        """
+        if cls.is_block_marker(identity):
+            lifted = cls._with(identity, {"status_reason": None})
+            details = SocialAuditDetails(from_status=identity.status, to_status=identity.status)
+            return cls._by_operator(IdentityChange(lifted, SocialAuditAction.OPERATOR_SUSPEND, details), reason)
+        if identity.status != IdentityStatus.SUSPENDED:
+            raise IdentityInvalidTransitionError(identity.status, IdentityStatus.ACTIVE)
+        if plant_removed:
+            change = cls._to_status(identity, IdentityStatus.ARCHIVED, IdentityStatusReason.PLANT_REMOVED)
+        else:
+            before = identity.status_before_block or IdentityStatus.ACTIVE
+            change = cls._to_status(
+                identity, before, None if before == IdentityStatus.ACTIVE else IdentityStatusReason.USER
+            )
+        return cls._by_operator(
+            IdentityChange(cls._with(change.identity, {"status_before_block": None}), change.action, change.details),
+            reason,
+        )
+
+    @staticmethod
+    def is_block_marker(identity: PlantIdentity) -> bool:
+        return identity.status == IdentityStatus.DELETED and identity.status_reason == IdentityStatusReason.OPERATOR
+
+    @staticmethod
+    def _by_operator(change: IdentityChange, reason: ProfileBlockReason | ProfileReleaseReason) -> IdentityChange:
+        details = (change.details or SocialAuditDetails()).model_copy(update={"operator_reason": reason})
+        return IdentityChange(change.identity, SocialAuditAction.OPERATOR_SUSPEND, details)
 
     # ── Life ──────────────────────────────────────────────────────────
 
@@ -374,7 +477,7 @@ class PlantIdentityEngine:
 
     @classmethod
     def _to_status(
-        cls, identity: PlantIdentity, status: IdentityStatus, reason: IdentityStatusReason
+        cls, identity: PlantIdentity, status: IdentityStatus, reason: IdentityStatusReason | None
     ) -> IdentityChange:
         return IdentityChange(
             cls._with(
@@ -475,6 +578,8 @@ class PlantIdentityEngine:
     ) -> SocialAuditEvent:
         """The row about ``change``. Without an account the application itself acted."""
         kind = SocialActorKind.USER if actor_key else SocialActorKind.SYSTEM
+        if change.action == SocialAuditAction.OPERATOR_SUSPEND:
+            kind = SocialActorKind.OPERATOR
         return SocialAuditEvent(
             tenant_key=tenant_key,
             occurred_at=now,

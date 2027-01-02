@@ -1220,22 +1220,24 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `PUT` | `/plant-instances/{key}/identity/slug` | change the address: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` forwards the old one for a year, `invalidate` blocks it at once for 90 days | grower |
 | `PUT` | `/plant-instances/{key}/identity/visibility` | choose a level: `{"visibility": "internal", "allow_indexing": false}` | grower |
 | `POST` | `/plant-instances/{key}/identity/status` | `paused`, `active` or `archived` | grower |
+| `GET` | `/plant-instances/{key}/identity/share-link` | show the link to pass on and whether the profile can be seen right now | grower |
+| `POST` | `/plant-instances/{key}/identity/link/rotate` | renew the secret part of the link (`unlisted` only); the old link and the old image addresses end at once | grower |
 | `DELETE` | `/plant-instances/{key}/identity` | delete for good (`204`): `confirm_slug` and the confirmation `plant_identity_deletion`, see [Authentication](../api/authentication.md) | lead |
 
 A new profile is active and visible in its own garden only. Without `display_name` it is called like the plant, else like its species; without `public_slug` the address is made from both names (this counts like an answer "taken", see `429`). An address has 3 to 40 characters: lower-case letters, digits and single hyphens. It is unique across the installation.
 
 Texts hold no control characters and none that reverse the reading direction; only `bio` may have line breaks. The name of the profile and of a link show at least one visible character. A link must lead to a website with `https://`. Spaces, `\`, `"`, `<`, `>`, a user name, IP addresses and names in a local network (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` and the like) are refused.
 
-The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, otherwise `public_profiles_disabled` as long as there is no public page.
+The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, `public_profiles_disabled` when the installation shows no profiles, and `not_confirmed` when the level was chosen before the operator last switched public profiles on. In that last case choose the same level again.
 
 !!! warning "Not implemented yet"
-    There is no public page yet. Every level above `internal` is refused with `422`, even with `SOCIAL_PUBLIC_PROFILES_ENABLED` on. That is why the route for public images still answers every address with `404`.
+    The app has no page yet where you create and share a profile. Until then it works through the API only. The public page and blocking by the operator are there already.
 
 **Profile photo and title image.** `avatar_attachment_id` and `header_attachment_id` take the key of a photo of this plant: one from its gallery or from its diary. Any other image, also one of another plant or another garden, gets `404 attachment.not_found`. When you create a profile without `avatar_attachment_id`, it takes the plant's cover photo; `null` leaves the profile photo empty. When you delete the photo, the field is cleared. When a change sends the image that is already set, the API does not check it again.
 
 **Public images.** `GET /api/v1/public/media/{opaque}` delivers an image of a profile without sign-in, once the profile's page is public. The address is in `profile` as `avatar_url` or `header_url`. It is encrypted and tells neither garden nor photo nor person. Only the reduced version is delivered (profile photo 512, title image 1280 pixels, WebP), without capture data such as GPS, never the original. While there is no reduced version, the route answers `404`; HEIC photos never get one, so they have no public address. When you make the profile internal again, pause or delete it, change its address, or the operator blocks it, the old image address stops working at once. A browser may still show an image it has loaded for five minutes (`Cache-Control: public, max-age=300`). Every address with nothing to see behind it gets the same answer, `404 public_media.not_found`, also when something fails in the server. `HEAD` answers like `GET`, without the image.
 
-**Preview.** `GET …/identity/preview` changes nothing and carries `is_preview: true`. `profile` holds only what is meant for people outside the garden: names, texts, "since" and the lifespan as exact as you chose with `since_precision`, the place only in your own words and only if `location_disclosure` is not `none`, and the links. Keys, garden, location, readings and people are never in it. The preview also works as long as there is no public page. If the page would show nothing, `profile` is `null` and `hidden_because` gives the reason: `internal`, `suspended` or `regulated_species`. When an image is set, `member_avatar_url` or `member_header_url` stands beside `profile`: these addresses need your sign-in, because the public ones work only once the page is public.
+**Preview.** `GET …/identity/preview` changes nothing and carries `is_preview: true`. `profile` holds only what is meant for people outside the garden: names, texts, "since" and the lifespan as exact as you chose with `since_precision`, the place only in your own words and only if `location_disclosure` is not `none`, and the links. Keys, garden, location, readings and people are never in it. The preview also works when the installation shows no public profiles. If the page would show nothing, `profile` is `null` and `hidden_because` gives the reason: `internal`, `suspended` or `regulated_species`. Whether the level applies already is what `visibility_restriction` of the profile says. `withheld_names` lists names of your own species or cultivar that are missing on the page because they raise a hint nobody confirmed; choose the level again and the application asks about them. When an image is set, `member_avatar_url` or `member_header_url` stands beside `profile`: these addresses need your sign-in, because the public ones work only once the profile can be seen.
 
 **Hints about texts.** Before more people see a profile, and when you change a text of a profile that is already visible outside the garden, the application checks the name, description, surroundings, origin, the names of the links, the place as soon as the profile shows it, and the names your garden itself gave the species or cultivar (`scientific_name`, `common_name`, `cultivar`). It does not check names from the shared catalogue. If it finds something, it answers `409 identity.text_hints`. For each finding, `details` names the field, a checksum of the whole text in `digest` and the kind in `hint`: `address` (looks like an address), `person_name` (name of a person from the garden), `outside_link` (web or e-mail address that is not one of the profile's links) or `blocked_term` (a term from the operator's list). The response does not say which word is meant. To keep the text, send the same request with `confirm_hints` and the `field`, `hint` and `digest` of every finding, for example `"confirm_hints": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]`. This confirms exactly that text: if somebody changed it meanwhile, or there is another finding, the application asks again with the whole list.
 
@@ -1244,8 +1246,9 @@ The check can be wrong and misses some things; read your texts once more yoursel
 - `8001 Zürich` without a country prefix, `Straße des 17. Juni 135`, `Alter Markt 5`, house numbers in words, and coordinates,
 - names with fewer than three letters, nicknames and short forms, and names of people who have no account in the garden,
 - names that are also an everyday word ("Klein", "Green", "Rose") when they stand alone in lower case; at the start of a sentence, on the other hand, the application also asks about the everyday word,
-- account names without a server (`@mona`) and web addresses with a rare ending without `https://`,
-- a species name that somebody changes in the master data after the profile has become visible.
+- account names without a server (`@mona`) and web addresses with a rare ending without `https://`.
+
+If somebody changes the name of your own species or cultivar while the profile is visible, and the new name raises a hint, it is missing on the page until you confirm it.
 
 When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
 
@@ -1266,10 +1269,46 @@ When the operator has blocked a profile (`suspended`), you can change its texts,
 | `422` | `identity.plant_removed` | The plant is no longer in the garden |
 | `422` | `identity.invalid_transition` | There is no such change of status, or the operator has blocked the profile |
 | `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | This level is not allowed |
+| `422` | `identity.not_unlisted` | Only the link of a profile with the level `unlisted` has a secret part |
 | `422` | `identity.confirm_slug_mismatch` | The address typed is not the profile's |
 | `429` | `identity.slug_check_limit` | 30 times within an hour an address was taken or a proposed one was used (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
 | `429` | | Created or changed profiles more than 120 times in an hour (`RATE_LIMIT_IDENTITY_CHANGES`) |
 | `429` | `identity.slug_change_limit` | More than three changes of address in 30 days |
+
+### Public page {#public-plant-profile}
+
+These routes need no sign-in, read no cookies and set none. <!-- REQ-055 §23.6, F-42 -->
+
+| Method | Path | Effect |
+|--------|------|--------|
+| `GET` | `/api/v1/public/plants/{address}` | the profile as the preview shows it |
+| `POST` | `/api/v1/public/plants/{address}/report` | report a profile to the operator: `{"reason": "spam", "message": "…"}` (`202`) |
+| `GET` | `/p/{address}` | the page you pass on; a messenger reads name and picture from it |
+
+`{address}` is the address of the profile, with the secret part for the level `unlisted`: `mona-monstera~3f0c…`. An earlier address forwards with `301` as long as the target can be seen. If the profile is `unlisted`, it needs the valid secret part too.
+
+In every other case the answer is the same `404 public_profile.not_found` with the same headers: an unknown address, visible in its garden only, blocked, deleted, cannabis, a wrong secret part, or public profiles switched off. A failure in the server looks the same, and so does a longer address such as `/p/mona/`.
+
+A report gets the same answer for every address. A mail is sent only when the reporting person can see the profile. Reasons are `illegal_content`, `personal_data`, `harassment`, `spam`, `copyright` and `other`; the text has at most 1,000 characters. The mail names address, reason and text. Kamerplanter stores nothing about the reporting person.
+
+| Status | `error_code` | Meaning |
+|--------|--------------|---------|
+| `429` | `public.rate_limited` | Too many requests from you or from everybody together. It says nothing about whether the profile exists |
+| `429` | `public.report_limited` | Too many reports in one day |
+| `503` | `public.reports_unavailable` | The installation takes no reports |
+
+### Block a profile (operator)
+
+For platform admins only, in full and in light mode. <!-- REQ-055 §9.5, F-42 -->
+
+| Method | Path | Effect |
+|--------|------|--------|
+| `GET` | `/api/v1/admin/plant-profiles` | blocked profiles; with `?address=` the profile at an address, capital letters count as small ones |
+| `POST` | `/api/v1/admin/plant-profiles/{key}/block` | block; `reason` as for a report |
+| `POST` | `/api/v1/admin/plant-profiles/{key}/release` | lift the block, the profile is back in the state before it; `reason`: `resolved`, `mistake` or `other` |
+
+Blocking and lifting need the confirmation `plant_identity_moderation`, see [Authentication](../api/authentication.md); in light mode there is none. The response names key, address and state, but neither texts nor garden.
+
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 
 All endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/plant-instances/` and require a valid JWT token. <!-- REQ-003 E5/G1 -->

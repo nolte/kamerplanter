@@ -23,6 +23,7 @@ As a platform admin you see the **Platform administration** entry in the side na
 - the ways into the admin pages: **Manage OIDC providers**, **Manage plans** and **Open import** ("Import a garden" card)
 - the **Organizations** (all tenants) and **Users** tables, where the pencil icon opens a tenant or a user account for editing
 - the **Duplicate catalogue entries** card, where you resolve shared entries with the same name (see [Resolving duplicate catalogue entries](#duplicate-catalogue-entries))
+- the **Public plant profiles** card, where you block a single profile (see [Public plant profiles](#public-plant-profiles))
 - the **Moderate contributed images** card, where you release users' pest photos to everyone
 
 Every admin page leads back here through its back arrow and the breadcrumb navigation. Anyone who is not a platform admin does not see the entry; opening the address directly shows a notice that the permission is missing.
@@ -30,7 +31,7 @@ Every admin page leads back here through its back arrow and the breadcrumb navig
 !!! info "Formerly under Settings"
     Platform administration used to be the **Platform Mode** tab of your personal **Settings**, and the **Moderate contributed images** card sat in the **Integrations** tab. Settings no longer hold this content. If you bookmarked the old address, you now land on the first settings group — open platform administration from the side navigation. <!-- Issue #2935 -->
 
-In light mode you, as the only operator, are a platform admin automatically. There the page shows the operating mode cards and the **Duplicate catalogue entries** and **Moderate contributed images** cards; figures, tenants, users and the other admin pages exist in full mode only.
+In light mode you, as the only operator, are a platform admin automatically. There the page shows the operating mode cards and the **Duplicate catalogue entries**, **Public plant profiles** and **Moderate contributed images** cards; figures, tenants, users and the other admin pages exist in full mode only.
 
 ---
 
@@ -135,6 +136,35 @@ If you rename a shipped entry, it is yours from then on: restarts and updates ch
     If you created a shared entry that has the name of a shipped one and only differs in letter case (such as "San marzano" for "San Marzano"), it stays your entry: startup and update change nothing about it. The shipped entry is not added, because the name is taken; shipped data that needs it uses yours. If you want the shipped one, give yours another name and restart the backend. The log lists such entries as `seed_name_held_by_own_entry`.
 
     If your entry is named exactly like a shipped one, it counts as the shipped one, also when you create it after the update: the next start can bring it in line with the shipped data.
+
+---
+
+## Public plant profiles {#public-plant-profiles}
+
+A garden can show the profile of a plant without sign-in: to everybody who has the link, or to everybody. You decide for the installation whether that is possible, and you can block a single profile. <!-- REQ-055 §9.5, F-42 -->
+
+### Preparing
+
+- **Allow or switch off:** with `SOCIAL_PUBLIC_PROFILES_ENABLED`. Left empty, it is on in full mode and off in light mode. When you switch it off, no profile can be seen any more; after you switch it on again, each garden chooses its level anew.
+- **Restart all instances after a change:** the switch is one for the whole installation. If a single backend starts with the switch off, all others show no profiles either, until you give all of them the same value and restart them. The log then says `public_profiles_on_without_a_period` once.
+- **Take reports:** put your address into `OPERATOR_CONTACT_EMAIL` and set up mail delivery. Only then do the profiles show the link **Report a problem**. Without it you learn about abuse only in other ways. At most 20 reports about one address and 200 in all arrive per day. Everybody shares these limits: whoever uses them up on purpose prevents further reports until the next day. When the overall limit is reached, the log says `profile_reports_used_up`.
+- **Protect secret links:** the link of a profile "for everybody with the link" contains its secret part. Kamerplanter and the web server of the interface write it to no log. Your ingress or reverse proxy may: switch off the access log for `/p/` and `/api/v1/public/plants/` there, or shorten the addresses.
+- **Your own reverse proxy:** forward `/p/` to the frontend like every other page.
+
+!!! danger "Light mode: do not put the whole application on the internet"
+    In light mode nobody signs in. Whoever reaches the application can read and change everything. If you show public profiles there, make only these paths reachable from the internet: `/p/`, `/api/v1/public/` and the static files of the interface (`/assets/`). Your reverse proxy must refuse everything else.
+
+All settings are listed under [environment variables](../reference/environment-variables.md).
+
+### Block a profile
+
+1. Open [platform administration](#opening-platform-administration) and there the card **Public plant profiles**.
+2. Paste the link of the profile and click **Find**.
+3. Choose a reason and click **Block**. In full mode you confirm your sign-in.
+
+Nobody outside the garden sees the profile and its pictures after that; a browser can still show a picture it has loaded for five minutes. The garden keeps the profile and can edit or delete it. Reason and time are in the log, without free text.
+
+With **Lift the block**, what the garden chose applies again; the profile can be public at once. If it was paused or archived before the block, it stays so. If the garden deleted the blocked profile, it stays in the list: as long as the block stands, a new profile of this plant is blocked too.
 
 ---
 

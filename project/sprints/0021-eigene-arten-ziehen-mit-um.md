@@ -1,11 +1,11 @@
 ---
 number: 21
-status: planned
-started: null
-ended: null
+status: closed
+started: 2027-01-01
+ended: 2027-01-01
 value_statement: Beim Umzug kommen eigene Arten mit ihren Phasen und Zielen mit, und klappt ein Umzug nicht, sagt die Seite, woran es liegt und was zu tun ist.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@b34a821e (PR #3509)"
+last_commit: b34a821e2e0b0e8ada744b0a1230d6158663eb19
 roadmap_items: [R-29]
 features: [F-62, F-57]
 ---
@@ -41,8 +41,8 @@ stabilised` führt (Feature-Spec §Lifecycle and gates). Heute steht dort
 
 ## Features
 
-- [F-62](../features/tenant-archive-own-species.md) — status: done (PR #3504, develop@3d0346ac; parallel zu Sprint 14 umgesetzt, der Sprint bleibt `planned`, weil nur ein Sprint `active` ist)
-- [F-57](../features/tenant-import-refusal-guidance.md) — status: in_progress
+- [F-62](../features/tenant-archive-own-species.md) — status: done (PR #3504, develop@3d0346ac; parallel zu Sprint 14 umgesetzt; der Sprint ging deshalb direkt von `planned` auf `closed`, weil nur ein Sprint `active` ist)
+- [F-57](../features/tenant-import-refusal-guidance.md) — status: done (PR #3509, develop@b34a821e)
 
 ## Out of scope
 

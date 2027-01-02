@@ -364,6 +364,12 @@ class TenantErasureEngine:
             " (REQ-056 §13.5, #2138: a platform admin's import request; the tenant it founds does not exist "
             "when the request is written, and the record names it only once the run founded it)"
         ),
+        "plant_address_locks": _PLATFORM
+        + (
+            " (REQ-055 PS-PI-018: a keyed digest of an address an erased garden had, and when it is free again; the "
+            "erasure writes it, no row names a garden, and retention.purge_plant_identity_addresses deletes it after "
+            "90 days at the latest)"
+        ),
         "system_meta": _PLATFORM + " (REQ-027 deployment-mode bookkeeping, #1855; the instance id, #3400)",
     }
 

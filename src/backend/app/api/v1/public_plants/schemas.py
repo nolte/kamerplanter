@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.common.enums import ProfileReportReason
+from app.domain.models.plant_identity import HttpsUrl
+from app.domain.models.public_projection import PublicProfile
+
+REPORT_MESSAGE_MAX_LENGTH = 1000
+
+
+class PublicPlantResponse(BaseModel):
+    """A plant profile as everybody sees it. Nothing here says which garden it belongs to."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "slug": "mona-monstera",
+                    "language": "de",
+                    "allow_indexing": False,
+                    "can_report": True,
+                    "shows_footer": False,
+                    "profile": {
+                        "display_name": "Mona",
+                        "scientific_name": "Monstera deliciosa",
+                        "common_name": "Fensterblatt",
+                        "cultivar": None,
+                        "bio": "Fensterblatt mit Charakter.",
+                        "ambience_text": "Ostfenster, hell",
+                        "origin_text": None,
+                        "since": "2023-04",
+                        "location_label": None,
+                        "links": [],
+                        "avatar_url": "/api/v1/public/media/Zk3sQmJ1bWVkLW5vdC1hLXJlYWwtYWRkcmVzcw",
+                        "header_url": None,
+                        "lifespan": None,
+                    },
+                }
+            ]
+        }
+    )
+
+    slug: str = Field(description="The current address; another one than asked for when that was an earlier one.")
+    language: str = Field(description="BCP 47: the language the garden wrote the texts in.")
+    allow_indexing: bool = Field(description="Whether search engines may list the page.")
+    can_report: bool = Field(description="Whether this installation takes reports about profiles.")
+    shows_footer: bool = Field(description="Whether the page says that it was made with Kamerplanter.")
+    profile: PublicProfile
+
+
+class ProfileReportCreate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"examples": [{"reason": "spam", "message": "Wirbt für einen Shop."}]}
+    )
+
+    reason: ProfileReportReason
+    message: Annotated[str, StringConstraints(strip_whitespace=True)] = Field(
+        default="", max_length=REPORT_MESSAGE_MAX_LENGTH, description="Plain text."
+    )
+    post_url: HttpsUrl | None = Field(default=None, description="The address of a post the report is about.")
+
+
+class ProfileReportAccepted(BaseModel):
+    """The same for every address, whether there is a profile or not."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{"status": "accepted"}]})
+
+    status: Literal["accepted"] = "accepted"

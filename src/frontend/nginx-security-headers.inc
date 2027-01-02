@@ -5,9 +5,10 @@
 # add_header (e.g. for Cache-Control) drops every server-level header.
 # Including this snippet from each location restores the full set.
 #
-# Every configuration that includes this snippet MUST define the variable
-# $kp_csp_connect_extra (the `map` at the top of nginx.conf and of the chart's
-# default.conf); nginx refuses to start on an unknown variable.
+# Every configuration that includes this snippet MUST define the variables
+# $kp_csp_connect_extra and $kp_referrer_policy (the `map`s at the top of
+# nginx.conf and of the chart's default.conf); nginx refuses to start on an
+# unknown variable.
 
 add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
 # img-src includes blob: per NFR-001 §CSP — the photo gallery (REQ-034) and
@@ -45,7 +46,7 @@ add_header X-Content-Type-Options "nosniff" always;
 # X-XSS-Protection is deliberately not sent (#3025 W-22): current browsers
 # removed the XSS auditor, and where it survived, `1; mode=block` opened a
 # cross-site leak of its own. The CSP's script-src is the XSS defence.
-add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Referrer-Policy "$kp_referrer_policy" always;
 # Browser features: camera (REQ-029-A webcam capture, useWebcamCapture) and
 # geolocation (site GPS, garden-planner field position) for this origin only;
 # the features the app never uses are off for the page and every frame in it.

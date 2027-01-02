@@ -223,6 +223,7 @@ class IdentityPreviewResponse(BaseModel):
                     },
                     "member_avatar_url": "/api/v1/t/mein-garten/attachments/01J8Z4/thumbnails/512",
                     "member_header_url": None,
+                    "withheld_names": [],
                 }
             ]
         }
@@ -236,6 +237,20 @@ class IdentityPreviewResponse(BaseModel):
         description="The profile photo for the garden, with sign-in; never part of a public answer."
     )
     member_header_url: str | None = Field(description="The title image for the garden; like `member_avatar_url`.")
+    withheld_names: list[str] = Field(
+        description="Public fields that stay empty, because a name the garden gave holds a hint nobody confirmed."
+    )
+
+
+class ShareLinkResponse(BaseModel):
+    """The address to pass on."""
+
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"url": "https://plants.example/p/mona-monstera", "og_preview_enabled": False}]}
+    )
+
+    url: str | None = Field(description="With the secret part for `unlisted`; `null` while only the garden sees it.")
+    og_preview_enabled: bool = Field(description="Whether messengers may show name and picture in a link preview.")
 
 
 class SlugHistoryResponse(BaseModel):
@@ -318,8 +333,8 @@ class IdentityResponse(BaseModel):
         description="The level that applies. `internal` whenever `visibility_restriction` is set."
     )
     visibility_restriction: VisibilityRestriction | None = Field(
-        description="Why the profile cannot be seen outside its garden: a cannabis plant, or no page that "
-        "shows profiles. `null`: nothing stands in the way."
+        description="Why the profile cannot be seen outside its garden: a cannabis plant, no page that "
+        "shows profiles, or a level chosen before such pages were last turned on. `null`: nothing stands in the way."
     )
     allow_indexing: bool
     status: IdentityStatus
@@ -354,4 +369,5 @@ def preview_to_response(preview: ProfilePreview, tenant_slug: str) -> IdentityPr
         profile=preview.profile,
         member_avatar_url=for_members(preview.avatar_attachment_id, AVATAR_SIZE),
         member_header_url=for_members(preview.header_attachment_id, HEADER_SIZE),
+        withheld_names=list(preview.withheld_names),
     )

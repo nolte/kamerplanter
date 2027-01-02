@@ -1,0 +1,58 @@
+{
+  "pages": {
+    "publicProfile": {
+      "loading": "Profil wird geladen",
+      "title": "Pflanzenprofil",
+      "avatarAlt": "Profilfoto von {{name}}",
+      "about": "Steckbrief",
+      "species": "Art",
+      "cultivar": "Sorte",
+      "since": "Dabei seit",
+      "lifespan": "Lebte hier",
+      "lifespanRange": "{{since}} bis {{until}}",
+      "lifespanUntil": "bis {{until}}",
+      "ambience": "Standort und Licht",
+      "origin": "Herkunft",
+      "location": "Ort",
+      "links": "Links",
+      "linkHint": "öffnet eine fremde Seite in einem neuen Tab",
+      "madeWith": "Erstellt mit Kamerplanter",
+      "notFound": {
+        "title": "Kein Profil zu sehen",
+        "message": "Dieses Profil gibt es nicht oder es ist nicht öffentlich.",
+        "hint": "Prüfe, ob der Link vollständig ist. Vielleicht wurde er erneuert: Dann hilft dir, wer ihn dir geschickt hat."
+      },
+      "busy": {
+        "title": "Gerade zu viele Anfragen",
+        "message": "Warte eine Minute und versuche es dann noch einmal."
+      },
+      "failed": {
+        "title": "Das Profil konnte nicht geladen werden",
+        "message": "Prüfe deine Internetverbindung und versuche es noch einmal."
+      },
+      "report": {
+        "action": "Problem melden",
+        "title": "Problem melden",
+        "intro": "Deine Meldung geht als E-Mail an die Person, die diese Kamerplanter-Installation betreibt. Über dich steht darin nichts. Deshalb bekommst du auch keine Antwort.",
+        "reason": "Grund",
+        "message": "Was ist dir aufgefallen?",
+        "messageHelper": "Freiwillig, höchstens {{max}} Zeichen. Schreibe nichts über dich hinein, was du nicht weitergeben willst.",
+        "submit": "Melden",
+        "sent": "Danke, deine Meldung ist unterwegs.",
+        "tooMany": "Für heute sind keine weiteren Meldungen möglich. Versuche es morgen noch einmal.",
+        "unavailable": "Hier werden zurzeit keine Meldungen angenommen.",
+        "failed": "Deine Meldung konnte nicht gesendet werden. Versuche es noch einmal."
+      }
+    }
+  },
+  "enums": {
+    "profileReportReason": {
+      "illegal_content": "Rechtswidriger Inhalt",
+      "personal_data": "Persönliche Daten",
+      "harassment": "Beleidigung oder Belästigung",
+      "spam": "Werbung oder Spam",
+      "copyright": "Fremdes Bild oder fremder Text",
+      "other": "Etwas anderes"
+    }
+  }
+}

@@ -16,6 +16,7 @@ from app.api.v1.plant_identities.schemas import (
     IdentityStatusChange,
     IdentityUpdate,
     IdentityVisibilityChange,
+    ShareLinkResponse,
     SlugSuggestionsResponse,
     confirmed_findings,
     identity_to_response,
@@ -129,6 +130,9 @@ def preview_identity(
 
     A profile the operator blocked, one of a cannabis plant and the level `internal` have no public view: `profile`
     is `null` and `hidden_because` says why.
+
+    `withheld_names` are names the garden itself gave the species or cultivar, which hold a hint and were not
+    confirmed since: the public page leaves them out. Choosing the level again asks about them.
 
     `profile.avatar_url` and `profile.header_url` are the addresses for the public: they answer 404 until the profile
     can be seen. The garden shows the same pictures from `member_avatar_url` and `member_header_url`.
@@ -246,10 +250,10 @@ def change_identity_visibility(
 ) -> IdentityResponse:
     """`internal` is always possible.
 
-    Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` for
-    every other one, in every installation: there is no page yet that shows a profile. Once there is one, 409
-    `identity.text_hints` as when changing a text, before more people see the profile. Then also the names count that
-    the garden itself gave the species or cultivar: `scientific_name`, `common_name`, `cultivar`.
+    Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` while
+    the operator shows no profiles. 409 `identity.text_hints` as when changing a text, before more people see the
+    profile. Then also the names count that the garden itself gave the species or cultivar: `scientific_name`,
+    `common_name`, `cultivar`. Choosing the level the profile has asks about those that changed since.
     """
     view = service.set_visibility(
         key,
@@ -260,6 +264,47 @@ def change_identity_visibility(
         actor=user,
     )
     return identity_to_response(view)
+
+
+@router.get(
+    f"{_ONE}/share-link",
+    response_model=ShareLinkResponse,
+    summary="Read the link to a plant profile",
+    responses=FORBIDDEN_RESPONSE,
+)
+def get_identity_share_link(
+    key: PlantKey,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> ShareLinkResponse:
+    """For members who may change the profile: the link to an `unlisted` one holds its secret part. `url` is `null`
+    while only the garden sees the profile.
+    """
+    link = service.share_link(key, tenant_key=ctx.tenant_key)
+    return ShareLinkResponse(url=link.url, og_preview_enabled=link.og_preview_enabled)
+
+
+@router.post(
+    f"{_ONE}/link/rotate",
+    response_model=ShareLinkResponse,
+    summary="Renew the link to a plant profile",
+    responses=_WRITE_RESPONSES,
+)
+@limiter.shared_limit(settings.rate_limit_identity_changes, scope=_CHANGES, key_func=user_rate_limit_key)
+def rotate_identity_link(
+    request: Request,
+    response: Response,
+    key: PlantKey,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> ShareLinkResponse:
+    """Whoever has the old link sees nothing any more, nor the pictures.
+
+    422 `identity.not_unlisted` for a profile with another level.
+    """
+    link = service.rotate_link(key, tenant_key=ctx.tenant_key, actor=user)
+    return ShareLinkResponse(url=link.url, og_preview_enabled=link.og_preview_enabled)
 
 
 @router.post(

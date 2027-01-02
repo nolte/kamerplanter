@@ -8,6 +8,7 @@ from app.common.enums import IdentityStatus, IdentityVisibility
 from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, UserKey
 from app.domain.models.attachment import Attachment
 from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
+from app.domain.models.security_audit import SecurityAuditEntry
 
 
 class IPlantIdentityRepository(ABC):
@@ -60,7 +61,59 @@ class IPlantIdentityRepository(ABC):
 
     @abstractmethod
     def taken_slugs(self, slugs: Collection[str]) -> set[str]:
-        """Which of ``slugs`` some profile of this installation holds; for proposals only (PS-PI-010)."""
+        """Which of ``slugs`` nobody can have now; for proposals only (PS-PI-010).
+
+        Some profile of this installation holds them, or the garden whose profile did was erased (PS-PI-018).
+        """
+
+    @abstractmethod
+    def get_by_address(self, slug: str) -> IdentityRow | None:
+        """The live profile that has ``slug``, or had it and keeps it taken, if its garden is active.
+
+        For a visitor who is not signed in: whether anything of it may be shown is decided by the projection.
+        """
+
+    @abstractmethod
+    def find_by_address(self, slug: str) -> PlantIdentity | None:
+        """The profile or tombstone that holds ``slug``, in whatever state; for the operator."""
+
+    @abstractmethod
+    def exists(self, identity_key: PlantIdentityKey) -> bool:
+        """Whether a profile or tombstone of any garden has this key; for the operator's confirmation."""
+
+    @abstractmethod
+    def list_blocked(self, *, offset: int, limit: int) -> list[PlantIdentity]:
+        """What the operator blocks, latest first: profiles, and what is left of deleted ones (PS-PI-017)."""
+
+    @abstractmethod
+    def change_as_operator(
+        self,
+        identity_key: PlantIdentityKey,
+        change: Callable[[PlantIdentity, bool], IdentityChange],
+        *,
+        actor_key: UserKey,
+        audit: Callable[[PlantIdentity, IdentityChange], SecurityAuditEntry],
+    ) -> tuple[PlantIdentity, SecurityAuditEntry]:
+        """Apply ``change`` to a profile or tombstone of any garden. It gets whether the plant has left the garden.
+
+        ``audit`` builds the row of the security log, which is written in the same transaction: both, or neither.
+
+        For the platform admin only, who blocks and releases and changes nothing else (PS-SEC-012).
+
+        Raises:
+            NotFoundError: there is no such profile.
+        """
+
+    @abstractmethod
+    def lock_addresses_of(self, *, tenant_key: TenantKey, now: datetime) -> None:
+        """Keep every address of the garden from everybody for 90 days, as if each profile were deleted (PS-PI-018).
+
+        Before an erasure removes its profiles. Called again, it changes no lock that is running.
+        """
+
+    @abstractmethod
+    def purge_address_locks(self, *, now: datetime) -> int:
+        """Delete the locks whose time is over (R-28)."""
 
     @abstractmethod
     def create(self, identity: PlantIdentity, *, admit: Callable[[int, int], object]) -> IdentityRow:

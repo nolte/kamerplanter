@@ -28,6 +28,8 @@ class ProjectionSource:
     """A profile with what other records say about its plant. The caller resolves them for the garden."""
 
     identity: PlantIdentity
+    #: The level that applies (``PlantIdentityEngine.effective_visibility``), never the one that was chosen.
+    visibility: IdentityVisibility
     #: The installation shows no profile of this species (PS-PRI-040).
     is_regulated: bool
     scientific_name: str | None = None
@@ -119,6 +121,36 @@ class PublicEvent(_Public):
 
 
 @dataclass(frozen=True)
+class PublicPage:
+    """What an address shows to somebody who is not signed in."""
+
+    profile: PublicProfile
+    #: The current address, without a secret part.
+    slug: str
+    #: The secret part, when the profile is shown only to those who have it.
+    token: str | None
+    #: The address that was asked for is an earlier one: this is where it leads.
+    has_moved: bool
+    language: str
+    is_indexable: bool
+    #: Whether a link preview may say anything about the plant (PS-UX-019).
+    shows_link_preview: bool
+    publication_epoch: int
+
+    @property
+    def address(self) -> str:
+        return f"{self.slug}~{self.token}" if self.token else self.slug
+
+
+@dataclass(frozen=True)
+class ShareLink:
+    """Where the garden sends people, or ``None`` while nobody outside it can see the profile."""
+
+    url: str | None
+    og_preview_enabled: bool
+
+
+@dataclass(frozen=True)
 class ProfilePreview:
     """What the public page would show at ``visibility``; without a profile, why it would show nothing.
 
@@ -131,3 +163,5 @@ class ProfilePreview:
     hidden_because: PreviewHiddenReason | None
     avatar_attachment_id: str | None = None
     header_attachment_id: str | None = None
+    #: Own names of the garden that the page leaves out until somebody answers for them (PS-SOC-072).
+    withheld_names: tuple[str, ...] = ()

@@ -214,7 +214,8 @@ def test_a_blocked_profile_keeps_its_address_and_gets_no_higher_level(db) -> Non
 
 @pytest.fixture
 def wired(db, monkeypatch):  # noqa: F811
-    """The service as the application builds it, in a given mode."""
+    """The service as the application builds it, in a given mode, before any start of the API."""
+    db.collection(col.SYSTEM_META).truncate()
 
     def in_mode(mode: str, **values: Any):
         for name, value in {"kamerplanter_mode": mode, **values}.items():
@@ -252,12 +253,15 @@ def test_with_sign_in_the_typed_address_is_never_enough(db, wired, user, api_key
 
 @pytest.mark.parametrize("mode", ["full", "light"])
 @pytest.mark.parametrize("level", ["unlisted", "public"])
-def test_no_setting_opens_a_level_before_there_is_a_page(db, wired, mode, level) -> None:  # noqa: F811
+def test_no_setting_opens_a_level_before_a_start_recorded_it(db, wired, mode, level) -> None:  # noqa: F811
     garden = Garden(db, built=wired(mode, social_public_profiles_enabled=True))
     garden.call("POST", "p1")
     refused = garden.call("PUT", "p1", "/visibility", visibility=level)
     assert _error(refused) == (422, "identity.public_profiles_disabled")
     assert profile_of(db, "p1")["visibility"] == "internal"
+    dependencies.get_public_profile_switch().record_start()
+    opened = Garden(db, built=wired(mode, social_public_profiles_enabled=True))
+    assert opened.call("PUT", "p1", "/visibility", visibility=level).json()["effective_visibility"] == level
 
 
 # ── Addresses are not collected by deleting ───────────────────────────────────

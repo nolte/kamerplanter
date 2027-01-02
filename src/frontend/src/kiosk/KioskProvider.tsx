@@ -1,5 +1,4 @@
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -10,6 +9,7 @@ import {
 } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { updateUserPreferences } from '@/store/slices/userPreferencesSlice';
+import { KioskContext, type KioskContextValue } from './kioskContext';
 import { isLightMode } from '@/config/mode';
 import {
   hasLocalKioskPreference,
@@ -18,27 +18,7 @@ import {
   type KioskPreference,
 } from '@/lib/kioskPreferenceStorage';
 
-/**
- * UI-NFR-019 — global kiosk-mode state (R-001). Owns the ``isKiosk`` and
- * ``highContrast`` flags, persists them (localStorage always; server in Full
- * mode, R-002) and drives the touch/high-contrast theme selection in
- * {@link ThemeContext} — all without a page reload (R-004).
- */
-export interface KioskContextValue {
-  isKiosk: boolean;
-  highContrast: boolean;
-  enableKiosk: () => void;
-  disableKiosk: () => void;
-  toggleKiosk: () => void;
-  setHighContrast: (enabled: boolean) => void;
-}
-
-/**
- * Optional context: {@link ThemeContext} reads it defensively so components
- * (and tests) rendered without a {@link KioskProvider} simply fall back to the
- * standard light/dark theme.
- */
-export const KioskContext = createContext<KioskContextValue | undefined>(undefined);
+export { KioskContext, type KioskContextValue };
 
 export function KioskProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();

@@ -9579,6 +9579,40 @@
           "zeolith": "Zeolite"
         }
       }
+    },
+    "plantProfileModeration": {
+      "title": "Public plant profiles",
+      "intro": "Block a single profile, for example after a report. Nobody outside its garden sees it then. The garden keeps the profile and can edit or delete it.",
+      "address": "Address of the profile",
+      "addressHelper": "The link, or only the part after /p/",
+      "find": "Find",
+      "notFound": "There is no profile at this address.",
+      "blocked": "Blocked profiles",
+      "empty": "No profile is blocked at the moment.",
+      "more": "These are the {{shown}} profiles that changed last. You find another blocked profile by its address.",
+      "noAddress": "Profile without an address",
+      "isBlocked": "Blocked",
+      "isOpen": "Not blocked",
+      "isDeleted": "Deleted by the garden",
+      "deletedHint": "As long as the block stands, a new profile of this plant is blocked too.",
+      "since": "Last changed on {{date}}",
+      "block": {
+        "button": "Block",
+        "action": "Block the profile {{slug}}",
+        "title": "Block the profile",
+        "text": "The profile “{{slug}}” and its pictures can then no longer be seen outside its garden.",
+        "done": "The profile is blocked."
+      },
+      "release": {
+        "button": "Lift the block",
+        "action": "Lift the block of {{slug}}",
+        "title": "Lift the block",
+        "text": "What the garden chose for the profile “{{slug}}” then applies again. It can be public at once.",
+        "textDeleted": "The garden deleted this profile. A new profile of the plant is then no longer blocked.",
+        "done": "The block is lifted."
+      },
+      "reason": "Reason",
+      "reasonHelper": "The reason is kept in the log. The garden only sees that the profile is blocked."
     }
   },
   "errors": {

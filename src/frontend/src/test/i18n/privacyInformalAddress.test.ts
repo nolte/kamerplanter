@@ -68,7 +68,7 @@ const all: Array<[string, string]> = Object.entries(CATALOGUES).flatMap(([file, 
 
 describe('German locale — informal address', () => {
   it('reads every catalogue file', () => {
-    expect(Object.keys(CATALOGUES).sort()).toEqual(['core.json', 'enums.json', 'glossary.json', 'pages.json']);
+    expect(Object.keys(CATALOGUES).sort()).toEqual(['core.json', 'enums.json', 'glossary.json', 'pages.json', 'publicProfile.json']);
     expect(all.length).toBeGreaterThan(2000);
   });
 

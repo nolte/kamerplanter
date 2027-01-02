@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+from limits import parse_many
 from pydantic import AliasChoices, BaseModel, Field, SecretStr, ValidationError, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings
 
@@ -484,10 +485,22 @@ class Settings(BaseSettings):
     #: the value deletes nothing; only the next profile is refused (422 ``PLANT_IDENTITY_LIMIT_REACHED``). Deleted
     #: profiles may hold as many addresses (422 ``PLANT_IDENTITY_ADDRESS_LIMIT_REACHED``).
     social_max_identities_per_tenant: int = Field(default=50, ge=1)
-    #: REQ-055 PS-NFR-010 — whether a profile may be made visible outside its garden at all. Not read before the
-    #: public page exists (F-42): until then every level above ``internal`` is refused, whatever stands here, so that
-    #: no stored choice becomes public with the update that brings the page.
-    social_public_profiles_enabled: bool = False
+    #: REQ-055 PS-NFR-010, PS-SEC-033 — whether a profile may be shown outside its garden at all. ``None`` (default):
+    #: the deployment mode decides (:meth:`public_profiles_enabled`). Turned off and on again, no profile comes back by
+    #: itself: each garden chooses the level anew (``PublicProfileSwitch``).
+    social_public_profiles_enabled: bool | None = None
+    #: REQ-055 PS-SEC-010 — reads of public pages, their data and their pictures together: for each sender (an IPv6
+    #: network of 64 bits is one sender), and for the whole installation.
+    social_public_rate_limit: str = "60/minute"
+    social_public_rate_limit_global: str = "1200/minute"
+    #: REQ-055 PS-UX-011 — whether a public page says "made with Kamerplanter" at its end.
+    social_public_footer: bool = False
+    #: REQ-055 PS-SOC-064 — where reports about public profiles go. Empty: the pages carry no report link.
+    operator_contact_email: str = ""
+    #: REQ-055 PS-SEC-037 — reports by one sender, about one address, and in the whole installation.
+    rate_limit_profile_report: str = "5/day"
+    rate_limit_profile_report_slug: str = "20/day"
+    rate_limit_profile_report_global: str = "200/day"
     #: REQ-055 PS-PRI-040 — lifts the block on profiles of cannabis plants. The operator checks the law first.
     social_allow_regulated_species: bool = False
     #: REQ-055 PS-SOC-070 — a UTF-8 text file with one term per line ("#" starts a comment). A profile text that holds
@@ -637,6 +650,54 @@ class Settings(BaseSettings):
     #: loosen it. Loopback, link-local, reserved and metadata addresses stay
     #: refused regardless.
     apprise_allow_private_targets: bool | None = None
+
+    @field_validator("social_public_profiles_enabled", mode="before")
+    @classmethod
+    def _an_empty_switch_is_not_set(cls, value: object) -> object:
+        """Compose hands on a variable nobody set as an empty text: the deployment mode decides then."""
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator(
+        "social_public_rate_limit",
+        "social_public_rate_limit_global",
+        "rate_limit_profile_report",
+        "rate_limit_profile_report_slug",
+        "rate_limit_profile_report_global",
+        "rate_limit_identity_slug_taken",
+    )
+    @classmethod
+    def _a_limit_counted_by_hand_can_be_counted(cls, value: str) -> str:
+        """Refuse at load what ``limits`` cannot parse: no route decorator reads these limits at the start.
+
+        Without this every request would fail. A second limit after ``;`` would be dropped in silence.
+        """
+        parsed = parse_many(value)
+        if len(parsed) != 1 or parsed[0].amount < 1:
+            msg = 'must be one limit of at least 1, like "60/minute"'
+            raise ValueError(msg)
+        return value
+
+    @field_validator("operator_contact_email")
+    @classmethod
+    def _operator_contact_email_is_one_address(cls, value: str) -> str:
+        address = value.strip()
+        if address and not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+", address):
+            raise ValueError("OPERATOR_CONTACT_EMAIL must be one mail address, without a name")
+        return address
+
+    def profile_reports_enabled(self) -> bool:
+        """Whether a report about a public profile reaches anybody: an address is set, and mail leaves the house.
+
+        The console adapter delivers nothing; only a development setup may pretend it does.
+        """
+        delivers = self.email_adapter != "console" or self.allow_insecure_defaults
+        return bool(self.operator_contact_email) and delivers
+
+    def public_profiles_enabled(self) -> bool:
+        """The effective switch of the public plant profiles: the explicit setting, else on in ``full`` mode only."""
+        if self.social_public_profiles_enabled is not None:
+            return self.social_public_profiles_enabled
+        return self.kamerplanter_mode != "light"
 
     def apprise_private_targets_allowed(self) -> bool:
         """The effective Apprise private-target switch: the explicit setting, else ``light`` mode."""

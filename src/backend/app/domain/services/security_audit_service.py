@@ -210,6 +210,31 @@ class SecurityAuditService:
             )
         )
 
+    @staticmethod
+    def profile_moderation_entry(
+        *,
+        action: SecurityAuditAction,
+        actor_user_key: str,
+        tenant_key: str,
+        identity_key: str,
+        reason: str,
+    ) -> SecurityAuditEntry:
+        """The row of a platform admin blocking a plant profile or lifting the block, **not yet written** (REQ-055).
+
+        It is written in the transaction of the change (``IPlantIdentityRepository.change_as_operator``): a block that
+        nobody can look up, and a row about a block that is none, are both ruled out.
+        """
+        return SecurityAuditEntry(
+            action=action,
+            via=SecurityAuditVia.PLATFORM_ADMIN,
+            actor_user_key=actor_user_key,
+            tenant_key=tenant_key,
+            plant_identity_key=identity_key,
+            reason=reason,
+            request_id=current_request_id(),
+            created_at=datetime.now(UTC),
+        )
+
     def record_takeover_decision(
         self,
         *,

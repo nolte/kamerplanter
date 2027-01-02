@@ -15,6 +15,8 @@ from app.common.enums import (
     IdentityStatusReason,
     IdentityVisibility,
     LocationDisclosure,
+    ProfileBlockReason,
+    ProfileReleaseReason,
     SlugEntryMode,
     SocialActorKind,
     SocialAuditAction,
@@ -142,6 +144,12 @@ class PlantIdentity(BaseModel):
 
     #: The level a person chose. What applies is ``PlantIdentityEngine.effective_visibility``.
     visibility: IdentityVisibility = IdentityVisibility.INTERNAL
+    #: The period of the operator's switch in which that was (``PublicProfileSwitch``). A level from another period does
+    #: not apply until somebody chooses it again.
+    level_chosen_in: str | None = None
+    #: Digests of the names the garden itself gave its species and cultivar that somebody has answered for
+    #: (PS-SOC-072). A name that is not among them and has a hint is left out of the public page.
+    checked_names: list[str] = Field(default_factory=list)
     allow_indexing: bool = False
     unlisted_access_token: str | None = None
     publication_epoch: int = Field(default=0, ge=0)
@@ -151,6 +159,8 @@ class PlantIdentity(BaseModel):
 
     status: IdentityStatus = IdentityStatus.ACTIVE
     status_reason: IdentityStatusReason | None = None
+    #: While the platform blocks the profile: where lifting the block returns to.
+    status_before_block: IdentityStatus | None = None
 
     created_by: UserKey | None = None
     created_at: datetime | None = None
@@ -199,6 +209,7 @@ class SocialAuditDetails(BaseModel):
     from_visibility: IdentityVisibility | None = None
     to_visibility: IdentityVisibility | None = None
     old_slug_mode: SlugEntryMode | None = None
+    operator_reason: ProfileBlockReason | ProfileReleaseReason | None = None
 
 
 class SocialAuditEvent(BaseModel):

@@ -30,6 +30,9 @@ import { configureZodErrorMap } from '@/validation/zodErrorMap';
 export const SUPPORTED_LOCALES = ['de', 'en'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
+/** F-42 — the page for people without an account leaves nothing in the browser, not even the language it found. */
+const isPublicPage = typeof window !== 'undefined' && window.location.pathname.startsWith('/p/');
+
 void i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -48,7 +51,7 @@ void i18n
     },
     detection: {
       order: ['localStorage', 'navigator'],
-      caches: ['localStorage'],
+      caches: isPublicPage ? [] : ['localStorage'],
       lookupLocalStorage: 'kamerplanter-lang',
     },
     react: {
@@ -75,6 +78,7 @@ const featureLoaders: Record<SupportedLocale, Array<() => Promise<FeatureBundle>
     () => import('./locales/de/pages.json'),
     () => import('./locales/de/enums.json'),
     () => import('./locales/de/glossary.json'),
+    () => import('./locales/de/publicProfile.json'),
   ],
   en: [
     // #3023 — the English core is not in the initial bundle; it arrives with the feature namespaces.
@@ -82,7 +86,14 @@ const featureLoaders: Record<SupportedLocale, Array<() => Promise<FeatureBundle>
     () => import('./locales/en/pages.json'),
     () => import('./locales/en/enums.json'),
     () => import('./locales/en/glossary.json'),
+    () => import('./locales/en/publicProfile.json'),
   ],
+};
+
+/** What the page for people without an account needs of them (F-42): `pages.json` alone is larger than that page. */
+const publicLoaders: Record<SupportedLocale, Array<() => Promise<FeatureBundle>>> = {
+  de: [() => import('./locales/de/publicProfile.json')],
+  en: [() => import('./locales/en/core.json'), () => import('./locales/en/publicProfile.json')],
 };
 
 const loadedFeatureLocales = new Set<SupportedLocale>();
@@ -100,11 +111,11 @@ function toSupportedLocale(lng: string | undefined): SupportedLocale {
  * locale. Idempotent: a locale is fetched at most once. On failure the locale is
  * un-marked so a later attempt (e.g. a retry or language switch) can try again.
  */
-export async function loadFeatureNamespaces(locale: SupportedLocale): Promise<void> {
+export async function loadFeatureNamespaces(locale: SupportedLocale, loaders = featureLoaders): Promise<void> {
   if (loadedFeatureLocales.has(locale)) return;
   loadedFeatureLocales.add(locale);
   try {
-    const bundles = await Promise.all(featureLoaders[locale].map((load) => load()));
+    const bundles = await Promise.all(loaders[locale].map((load) => load()));
     for (const bundle of bundles) {
       i18n.addResourceBundle(locale, 'translation', bundle.default, true, true);
     }
@@ -172,6 +183,14 @@ export async function initI18n(): Promise<typeof i18n> {
     await loadFeatureNamespaces('de');
   }
   return i18n;
+}
+
+/**
+ * {@link initI18n} for `public.html`. Both locales count as loaded afterwards, so nothing fetches the texts of the
+ * signed-in app there.
+ */
+export async function initPublicI18n(): Promise<void> {
+  await Promise.all(SUPPORTED_LOCALES.map((locale) => loadFeatureNamespaces(locale, publicLoaders)));
 }
 
 if (import.meta.hot) {
