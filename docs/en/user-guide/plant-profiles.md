@@ -59,8 +59,8 @@ Profiles of cannabis plants stay in the garden, because advertising cannabis is 
 
 Under **What should … tell?** in the **Profile** tab you decide what appears on the profile from the history. Every change is saved at once. Growers and leads can change it, viewers can read it. <!-- REQ-055 §12.2, PS-UX-005, F-44 -->
 
-!!! warning "New photos and milestones of your own appear at once"
-    When somebody from your garden records a new photo, a new leaf, a flower or another milestone themselves, it is on the shared profile at once. This is so even if **Do not tell** is chosen for that kind. If you do not want this, turn off **Show new photos and milestones of your own at once** at the very top. What was on the profile only because of it can then no longer be seen there. What was there before sharing is not added by itself.
+!!! warning "New photos and milestones of your own usually appear at once"
+    When somebody from your garden records a new photo, a new leaf, a flower or another milestone themselves, it is usually on the shared profile at once. This is so even if **Do not tell** is chosen for that kind. If you do not want this, turn off **Show new photos and milestones of your own at once** at the very top. What was on the profile only because of it can then no longer be seen there. What was recorded while others could not see the profile does not appear by itself, nor does anything with a photo somebody else uploaded. The [history](plant-timeline.md#who-sees-an-entry) says whether an entry can be seen.
 
 For everything else you choose an answer:
 
@@ -74,7 +74,7 @@ First you see three questions: special events such as a new leaf, a flower and r
 
 **What is shown?** opens the details of a kind. A fixed sentence such as “Watered.”, the day and the photos are always included. In addition you can release, for example, the leaf length or the title from the diary. Amounts of water and fertilizer, products and the text of the diary cannot be released.
 
-**Restore defaults** resets everything, including the switch at the top. What you chose for single entries stays.
+**Restore defaults** resets everything, including the switch at the top. What you chose for single entries stays. When you delete the profile, all releases end with it.
 
 You show or hide a single entry in the [history](plant-timeline.md#who-sees-an-entry). That comes before the choice here. The preview in the **Profile** tab shows you the entries as others see them.
 

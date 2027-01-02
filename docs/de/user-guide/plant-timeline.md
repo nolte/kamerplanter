@@ -95,7 +95,7 @@ Tippe auf eine Art wie **Gegossen** oder **Foto**, um nur diese Einträge zu seh
 
 ## Einen Meilenstein festhalten
 
-Mit **Meilenstein festhalten** schreibst du ein besonderes Ereignis auf, etwa das erste neue Blatt. Kamerplanter legt dafür einen Tagebucheintrag vom Typ Meilenstein an; du findest ihn danach im Verlauf und im [Tagebuch](plant-diary.md) und kannst ihn dort ändern oder löschen. Ist das Profil der Pflanze geteilt, steht der Meilenstein sofort darauf, solange du das nicht [ausgeschaltet](plant-profiles.md#was-erzaehlen) hast. Bei einer entfernten Pflanze gibt es die Schaltfläche nicht.
+Mit **Meilenstein festhalten** schreibst du ein besonderes Ereignis auf, etwa das erste neue Blatt. Kamerplanter legt dafür einen Tagebucheintrag vom Typ Meilenstein an; du findest ihn danach im Verlauf und im [Tagebuch](plant-diary.md) und kannst ihn dort ändern oder löschen. Ist das Profil der Pflanze geteilt, steht der Meilenstein meist sofort darauf, solange du das nicht [ausgeschaltet](plant-profiles.md#was-erzaehlen) hast. Bei einer entfernten Pflanze gibt es die Schaltfläche nicht.
 
 ---
 

@@ -61,7 +61,7 @@ NEVER_SEEN = (
     "Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst "
     "und den Text deiner Tagebucheinträge."
 )
-OWN_ACTIONS = "Neue Fotos und Meilensteine stehen sofort auf einem geteilten Profil"
+OWN_ACTIONS = "Neue Fotos und Meilensteine stehen meist sofort auf einem geteilten Profil"
 OWN_WORDS = "Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
 #: PS-ACC-078. The texts themselves are guarded in profileVocabulary.test.ts; here it is the page as a whole.
 FORBIDDEN = ("Mastodon", "Provider", "Policy", "Slug", "Allowlist", "unlisted", "Identität")

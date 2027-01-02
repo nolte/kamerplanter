@@ -95,7 +95,7 @@ Tap a kind such as **Watered** or **Photo** to see only those entries. You can c
 
 ## Recording a milestone
 
-**Record a milestone** is for a special event, such as the first new leaf. Kamerplanter creates a diary entry of the type milestone for it; you then find it in the history and in the [diary](plant-diary.md), where you can change or delete it. If the plant's profile is shared, the milestone is on it at once, unless you have [turned that off](plant-profiles.md#what-to-tell). A removed plant does not have the button.
+**Record a milestone** is for a special event, such as the first new leaf. Kamerplanter creates a diary entry of the type milestone for it; you then find it in the history and in the [diary](plant-diary.md), where you can change or delete it. If the plant's profile is shared, the milestone is usually on it at once, unless you have [turned that off](plant-profiles.md#what-to-tell). A removed plant does not have the button.
 
 ---
 

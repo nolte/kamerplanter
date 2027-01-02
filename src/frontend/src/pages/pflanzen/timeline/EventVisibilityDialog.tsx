@@ -41,7 +41,7 @@ interface EventVisibilityDialogProps {
   onClose: () => void;
   /** What is stored now. */
   onRead: (event: PlantTimelineEvent) => void;
-  /** The event, or the profile, is gone. */
+  /** The event or the profile is gone, or the profile is not what it was. */
   onGone: () => void;
 }
 
@@ -137,8 +137,11 @@ export default function EventVisibilityDialog({
         await lookUp();
         return;
       }
-      if (isProfileMissing(error) || (isApiError(error) && error.errorCode === 'event.not_found')) {
-        notification.error(t(`${TEXTS}.gone`));
+      const code = isApiError(error) ? error.errorCode : null;
+      // The profile was deleted or changed while this was being saved; nothing is stored (not a question about texts).
+      const isConflict = code === 'WRITE_CONFLICT';
+      if (isConflict || isProfileMissing(error) || code === 'event.not_found') {
+        notification.error(t(isConflict ? `${TEXTS}.conflict` : `${TEXTS}.gone`));
         onClose();
         onGone();
         return;

@@ -332,6 +332,36 @@ describe('a choice that fails', () => {
     );
   });
 
+  it('asks nothing about texts when the profile changed meanwhile, reads again, and can be tried again', async () => {
+    const world = serve(event(), SHARED, { refusals: [refusal(409, 'WRITE_CONFLICT')] });
+    const user = await open();
+    let reads = 0;
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && request.url.endsWith('/identity')) reads += 1;
+    });
+    await choose(user, 'public');
+    expect(
+      await screen.findByText(
+        /^Es ist nichts gespeichert, weil sich das Profil gerade geändert hat/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('identity-hints-dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('event-visibility-dialog')).toBeNull());
+    await waitFor(() => expect(reads).toBe(1));
+    server.events.removeAllListeners();
+    await choose(user, 'public');
+    await waitFor(() => expect(status()).toHaveTextContent('Auf dem Profil'));
+    expect(world.sent).toHaveLength(2);
+  });
+
+  it('points to the profile when it was deleted meanwhile', async () => {
+    serve(event(), SHARED, { refusals: [refusal(409, 'WRITE_CONFLICT')] });
+    const user = await open();
+    server.use(http.get(`${PLANT}/identity`, () => refusal(404, 'identity.not_found')));
+    await choose(user, 'public');
+    expect(await screen.findByTestId('timeline-profile-pointer')).toBeInTheDocument();
+  });
+
   it('reads the list again when the event is gone', async () => {
     serve(event(), SHARED, { refusals: [refusal(404, 'event.not_found')] });
     const user = await open();

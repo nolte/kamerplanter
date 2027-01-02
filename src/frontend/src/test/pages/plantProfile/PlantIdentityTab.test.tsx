@@ -231,7 +231,7 @@ describe('the three steps (acceptance-1, acceptance-3)', () => {
       'Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben.',
       'Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Dazu die Einträge aus dem Verlauf, die freigegeben sind, mit Tag und Fotos.',
       'Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst und den Text deiner Tagebucheinträge. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.',
-      'Neue Fotos und Meilensteine stehen sofort auf einem geteilten Profil, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ausschalten kannst du das im Profil unter „Was soll Mona erzählen?“.',
+      'Neue Fotos und Meilensteine stehen meist sofort auf einem geteilten Profil, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ausschalten kannst du das im Profil unter „Was soll Mona erzählen?“.',
     ])
       expect(step).toHaveTextContent(sentence);
     expect(screen.queryByTestId('identity-indexing')).toBeNull();

@@ -118,7 +118,7 @@ describe('own photos and milestones at once', () => {
     const control = within(screen.getByTestId('policy-own-actions')).getByRole('switch');
     expect(control).toBeChecked();
     expect(control).toHaveAccessibleDescription(
-      /steht es sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist/,
+      /steht es meist sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist/,
     );
     const first = screen.getByTestId('policy').querySelector('[data-testid^="policy-"]');
     expect(first).toHaveAttribute('data-testid', 'policy-own-actions');
@@ -126,9 +126,9 @@ describe('own photos and milestones at once', () => {
     for (const type of ['photo_added', 'new_leaf', 'flower', 'recovered', 'milestone'])
       expect(
         within(screen.getByTestId(`policy-row-${type}`)).getByTestId('policy-own-note'),
-      ).toHaveTextContent('Neue eigene erscheinen trotzdem sofort.');
+      ).toHaveTextContent('Neue eigene erscheinen meist trotzdem sofort.');
     expect(screen.getByTestId('policy-row-journal_entry')).toHaveTextContent(
-      'Neue eigene Einträge der Art „Foto“ erscheinen trotzdem sofort.',
+      'Neue eigene Einträge der Art „Foto“ erscheinen meist trotzdem sofort.',
     );
     expect(
       within(screen.getByTestId('policy-row-watered')).queryByTestId('policy-own-note'),
@@ -141,7 +141,7 @@ describe('own photos and milestones at once', () => {
   });
 
   it.each([
-    [true, 'Neue Fotos und Meilensteine stehen sofort auf einem geteilten Profil'],
+    [true, 'Neue Fotos und Meilensteine stehen meist sofort auf einem geteilten Profil'],
     [false, null],
   ])('is said where a shared level is chosen (on: %s)', async (isOn, text) => {
     serveProfile({
@@ -240,7 +240,7 @@ describe('every kind of event', () => {
     await user.click(screen.getByTestId('policy-reset'));
     const question = await screen.findByRole('alertdialog');
     expect(question).toHaveTextContent(
-      'Neue eigene Fotos und Meilensteine erscheinen danach wieder sofort.',
+      'Der Schalter für neue eigene Fotos und Meilensteine ist danach wieder an.',
     );
     await user.click(within(question).getByRole('button', { name: 'Standard wiederherstellen' }));
     await waitFor(() => expect(chosen('policy-simple-watering')).toEqual(['Nicht erzählen']));

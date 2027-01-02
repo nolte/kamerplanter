@@ -5341,6 +5341,7 @@
         "textsFirst": "Nothing was saved. You change the title in the diary and the picture text in the photos. What else is shown is set in the “Profile” tab.",
         "lookedUp": "There was no clear answer, so we had a look: what is chosen here is what is saved. If your change arrives late, this can still change in a moment.",
         "unknown": "We do not know whether this was saved. Your choice may already apply. Save again once the connection is back.",
+        "conflict": "Nothing was saved, because the profile changed just now. This is how it is now. Please try again.",
         "gone": "The entry or the profile no longer exists.",
         "noProfile": "Would you like to show others some of this? The plant needs a profile for that.",
         "toProfile": "Go to the profile",
@@ -9677,7 +9678,7 @@
       },
       "whoSees": {
         "seen": "Others see: name, species, cultivar, since when the plant has been here and until when it lived — to the month unless you choose otherwise —, your texts, and the pictures and links you choose. Also the entries of the history that are released, with their day and photos.",
-        "own": "New photos and milestones are on a shared profile at once when you or somebody else from the garden records them. You can turn this off in the profile under “What should {{name}} tell?”.",
+        "own": "New photos and milestones are usually on a shared profile at once when you or somebody else from the garden records them. You can turn this off in the profile under “What should {{name}} tell?”.",
         "ownMaybe": "New photos and milestones may be on a shared profile at once when you or somebody else from the garden records them. Whether this is turned on is shown in the profile under “What should {{name}} tell?”.",
         "never": "They never see: sensor readings, how much you water or fertilize, which products you use, and the text of your diary entries. Your name and where you live appear only if you enter them yourself."
       },
@@ -9736,10 +9737,10 @@
       "tells": {
         "title": "What should {{name}} tell?",
         "own": "Show new photos and milestones of your own at once",
-        "ownOn": "When you record a new photo, a new leaf, a flower or another milestone, it is on the shared profile at once, even if “Do not tell” is chosen below. This applies to everybody who takes part in this garden. What was there before sharing is not added.",
+        "ownOn": "When you record a new photo, a new leaf, a flower or another milestone, it is usually on the shared profile at once, even if “Do not tell” is chosen below. This applies to everybody who takes part in this garden. What was recorded while others could not see the profile does not appear by itself, nor does anything with a photo somebody else uploaded. The history says whether an entry can be seen.",
         "ownOff": "Turned off: the choice below also applies to new photos and milestones. What was on the profile only because of this can no longer be seen there.",
-        "ownNote": "New ones of your own still appear at once. You turn that off above.",
-        "ownNotePhotoEntry": "New entries of your own of the type “Photo” still appear at once. You turn that off above.",
+        "ownNote": "New ones of your own usually still appear at once. You turn that off above.",
+        "ownNotePhotoEntry": "New entries of your own of the type “Photo” usually still appear at once. You turn that off above.",
         "mode": {
           "none": "It does not appear by itself.",
           "review": "It appears only when you release the entry in the history. There is no reminder yet.",
@@ -9792,7 +9793,7 @@
         "reset": {
           "action": "Restore defaults",
           "title": "Restore defaults?",
-          "message": "The choices for all kinds are lost. New photos and milestones of your own then appear at once again. What you chose for single entries stays.",
+          "message": "The choices for all kinds are lost. The switch for new photos and milestones of your own is then on again. What you chose for single entries stays.",
           "done": "The defaults apply again."
         }
       },
@@ -9846,7 +9847,7 @@
         "notConfirmed": "You chose “{{level}}”, but at the moment only your garden sees the profile. Profiles were turned off for everybody in the meantime, or the garden came from an archive. So that nothing becomes visible without asking, please confirm your choice again.",
         "confirm": "Confirm again",
         "disabled": "You chose “{{level}}”, but at the moment only your garden sees the profile.",
-        "withheld": "Missing on the profile: {{names}}. This is new or changed and might reveal more than you want.",
+        "withheld": "Missing on the profile: {{names}}. This might reveal more than you want.",
         "checkNames": "Check names",
         "lookedUp": "There was no clear answer, so we had a look. If your change arrives late, this can still change in a moment.",
         "savedLevel": "Chosen at the moment: {{level}}.",

@@ -5341,6 +5341,7 @@
         "textsFirst": "Es ist nichts gespeichert. Den Titel änderst du im Tagebuch, den Bildtext bei den Fotos. Was sonst gezeigt wird, stellst du im Tab „Profil“ ein.",
         "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen: Gespeichert ist, was hier gewählt ist. Kommt deine Änderung noch verspätet an, kann sich das gleich ändern.",
         "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht gilt deine Wahl schon. Speichere noch einmal, sobald die Verbindung steht.",
+        "conflict": "Es ist nichts gespeichert, weil sich das Profil gerade geändert hat. Hier steht jetzt der neue Stand. Versuch es noch einmal.",
         "gone": "Den Eintrag oder das Profil gibt es nicht mehr.",
         "noProfile": "Willst du anderen davon etwas zeigen? Dafür braucht die Pflanze ein Profil.",
         "toProfile": "Zum Profil",
@@ -9677,7 +9678,7 @@
       },
       "whoSees": {
         "seen": "Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Dazu die Einträge aus dem Verlauf, die freigegeben sind, mit Tag und Fotos.",
-        "own": "Neue Fotos und Meilensteine stehen sofort auf einem geteilten Profil, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ausschalten kannst du das im Profil unter „Was soll {{name}} erzählen?“.",
+        "own": "Neue Fotos und Meilensteine stehen meist sofort auf einem geteilten Profil, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ausschalten kannst du das im Profil unter „Was soll {{name}} erzählen?“.",
         "ownMaybe": "Neue Fotos und Meilensteine können sofort auf einem geteilten Profil stehen, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ob das eingeschaltet ist, steht im Profil unter „Was soll {{name}} erzählen?“.",
         "never": "Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst und den Text deiner Tagebucheinträge. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
       },
@@ -9736,10 +9737,10 @@
       "tells": {
         "title": "Was soll {{name}} erzählen?",
         "own": "Neue eigene Fotos und Meilensteine sofort zeigen",
-        "ownOn": "Hältst du ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist. Das gilt für alle, die in diesem Garten mitmachen. Was schon vor dem Teilen da war, kommt nicht dazu.",
+        "ownOn": "Hältst du ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es meist sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist. Das gilt für alle, die in diesem Garten mitmachen. Nicht von selbst erscheint, was entstand, während andere das Profil nicht sehen konnten, und was ein Foto enthält, das jemand anderes hochgeladen hat. Ob ein Eintrag zu sehen ist, steht im Verlauf.",
         "ownOff": "Ausgeschaltet: Auch für neue Fotos und Meilensteine gilt, was unten gewählt ist. Was nur deshalb auf dem Profil stand, ist dort nicht mehr zu sehen.",
-        "ownNote": "Neue eigene erscheinen trotzdem sofort. Das schaltest du oben aus.",
-        "ownNotePhotoEntry": "Neue eigene Einträge der Art „Foto“ erscheinen trotzdem sofort. Das schaltest du oben aus.",
+        "ownNote": "Neue eigene erscheinen meist trotzdem sofort. Das schaltest du oben aus.",
+        "ownNotePhotoEntry": "Neue eigene Einträge der Art „Foto“ erscheinen meist trotzdem sofort. Das schaltest du oben aus.",
         "mode": {
           "none": "Es erscheint nicht von selbst.",
           "review": "Es erscheint erst, wenn du den Eintrag im Verlauf freigibst. Erinnert wirst du daran noch nicht.",
@@ -9792,7 +9793,7 @@
         "reset": {
           "action": "Standard wiederherstellen",
           "title": "Standard wiederherstellen?",
-          "message": "Die Auswahl für alle Arten geht verloren. Neue eigene Fotos und Meilensteine erscheinen danach wieder sofort. Was du an einzelnen Einträgen gewählt hast, bleibt.",
+          "message": "Die Auswahl für alle Arten geht verloren. Der Schalter für neue eigene Fotos und Meilensteine ist danach wieder an. Was du an einzelnen Einträgen gewählt hast, bleibt.",
           "done": "Der Standard gilt wieder."
         }
       },
@@ -9846,7 +9847,7 @@
         "notConfirmed": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil. Die Profile waren zwischendurch für alle abgeschaltet, oder der Garten kam aus einem Archiv. Damit nichts ungefragt sichtbar wird, bestätige deine Wahl noch einmal.",
         "confirm": "Noch einmal bestätigen",
         "disabled": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil.",
-        "withheld": "Auf dem Profil fehlt: {{names}}. Das ist neu oder geändert und könnte mehr verraten, als du willst.",
+        "withheld": "Auf dem Profil fehlt: {{names}}. Das könnte mehr verraten, als du willst.",
         "checkNames": "Namen prüfen",
         "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen. Kommt deine Änderung noch verspätet an, kann sich das hier gleich ändern.",
         "savedLevel": "Gewählt ist im Moment: {{level}}.",
