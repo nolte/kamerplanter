@@ -45,7 +45,9 @@ class TimelineEventResponse(BaseModel):
     )
     hidden_because: EventHiddenReason | None = Field(
         description="Why a `public` event is not shown: `profile` (there is none, or only the garden sees it) or "
-        "`date` (the profile does not say since or until when the plant was there). `null` otherwise."
+        "`date` (the profile does not say since or until when the plant was there). `waiting`, with `visibility` "
+        "`internal`: it was recorded while the profile was paused, blocked or archived, and appears once somebody "
+        "releases it. `null` otherwise."
     )
     source_ref: TimelineSourceResponse | None = Field(description="`null` when the record no longer exists.")
     title: str | None = Field(description="Title of the diary entry the event comes from, read from that entry.")

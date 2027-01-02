@@ -1253,6 +1253,8 @@ In the app all of this is in the ["Profile" tab](../user-guide/plant-profiles.md
 2. It is a photo or a milestone somebody signed in recorded themselves with only their own photos and while the profile could really be seen, so for example not while it was blocked. `"show_own_actions_immediately": false` in the rules turns this off. A photo sent with an API key does not count.
 3. The rule for its kind is `auto`. With `review` and `none` it does not appear.
 
+What is recorded while the profile is paused, blocked or archived waits: no rule shows it, not even after you resume, until you release it by itself. `hidden_because` then says `waiting`. What was visible before stays visible. When you remove the plant from the garden, its profile goes to the archive, and that last event waits too.
+
 An event is never more visible than the profile. If the profile has a lower level, that is no error: your choice is stored and applies once you share the profile. If there is no profile yet, or something about it is just changing, the release answers `409` and stores nothing. `followers` acts like `internal` until an account can be linked.
 
 ```json

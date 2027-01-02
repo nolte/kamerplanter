@@ -1447,3 +1447,131 @@ def test_a_member_who_leaves_brings_out_no_event(db, garden) -> None:
     _event(db, "e1", actor={"kind": "user", "user_key": "other"})
     db.collection(col.MEMBERSHIPS).delete("m_other")
     assert _listed(db) == []
+
+
+# ── A profile that rests tells nothing new (PS-SOC-004a, §9.5) ────────
+
+
+def _rests(garden: Garden, db, how: str) -> None:
+    if how == "blocked":
+        _stored(db, "p1", status="suspended", status_reason="operator")
+    else:
+        assert garden.call("POST", "p1", "/status", status=how).status_code == 200
+
+
+def _wakes(garden: Garden, db, how: str) -> None:
+    if how == "blocked":
+        _stored(db, "p1", status="active", status_reason=None)
+    else:
+        assert garden.call("POST", "p1", "/status", status="active").status_code == 200
+
+
+@pytest.mark.parametrize("by", ["me", "other"])
+@pytest.mark.parametrize("how", ["paused", "archived", "blocked"])
+def test_what_is_recorded_while_the_profile_rests_waits_also_afterwards(db, garden, how, by) -> None:
+    """By rule and by own action alike; what was seen before stays, and what comes later follows the rules again."""
+    _share(garden)
+    _told(garden, new_leaf="auto")
+    with signed_in():
+        before = _of_source(db, _milestone(db, by="other"))["_key"]
+        assert len(_listed(db)) == 1
+        _rests(garden, db, how)
+        entry = _milestone(db, by=by)
+        waiting = _of_source(db, entry)["_key"]
+        if how != "blocked":
+            assert len(_listed(db)) == 1, "the page stays as it was"
+            row = garden.event("GET", "p1", waiting).json()
+            assert (row["visibility"], row["hidden_because"]) == ("internal", "waiting")
+        _wakes(garden, db, how)
+        assert len(_listed(db)) == 1, "nothing comes out by itself"
+        _edited(db, entry, text="Anders", measurements={"leaf_count": 4})
+        assert len(_listed(db)) == 1, "nor by an edit"
+        _milestone(db, by="other")
+        assert len(_listed(db)) == 2
+    assert garden.event("GET", "p1", before).json()["effective_visibility"] == "public"
+    assert garden.event("PATCH", "p1", waiting, visibility="public").json()["hidden_because"] is None
+    assert len(_listed(db)) == 3
+    assert garden.event("PATCH", "p1", waiting, visibility=None).json()["hidden_because"] == "waiting"
+    assert len(_listed(db)) == 2, "left to the rules it waits again"
+
+
+def test_a_level_chosen_by_hand_wins_while_the_profile_rests(db, garden) -> None:
+    _share(garden)
+    _rests(garden, db, "paused")
+    event = _of_source(db, _milestone(db, by="other"))["_key"]
+    assert garden.event("GET", "p1", event).json()["hidden_because"] is None, "no rule would show it anyway"
+    assert garden.event("PATCH", "p1", event, visibility="public").json()["effective_visibility"] == "public"
+    assert len(_listed(db)) == 1
+
+
+def test_an_edit_while_the_profile_rests_keeps_what_was_seen_but_shows_no_new_photo(db, garden, pictures) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _told(garden, new_leaf="auto")
+    entry = _milestone(db, by="other")
+    _rests(garden, db, "paused")
+    _edited(db, entry, text="Anders")
+    assert len(_listed(db)) == 1
+    _edited(db, entry, photo_refs=[pictures.upload()])
+    assert _listed(db) == []
+    _wakes(garden, db, "paused")
+    assert _listed(db) == []
+
+
+def test_an_entry_that_becomes_a_milestone_while_the_profile_rests_waits(db, garden) -> None:
+    _share(garden)
+    _told(garden, milestone="auto")
+    entry = _milestone(db, by="other", entry_type="observation", milestone_kind=None)
+    _rests(garden, db, "paused")
+    _edited(db, entry, entry_type="milestone")
+    assert _of_source(db, entry)["event_type"] == "milestone"
+    assert _listed(db) == []
+    _wakes(garden, db, "paused")
+    assert _listed(db) == []
+
+
+def test_the_event_of_the_plant_leaving_waits(db, garden) -> None:
+    """The profile goes to the archive in the same transaction; the event is told after that."""
+    _share(garden, show_lifespan=True)
+    _told(garden, removed="auto", new_leaf="auto")
+    _milestone(db, by="other")
+    plants = ArangoPlantInstanceRepository(db)
+    plants.update("p1", plants.get_by_key("p1").model_copy(update={"removed_on": datetime.now(UTC).date()}))
+    assert profile_of(db, "p1")["status"] == "archived"
+    (gone,) = (row for row in db.collection(col.PLANT_EVENTS).all() if row["event_type"] == "removed")
+    assert [item["event_type"] for item in _listed(db)] == ["new_leaf"]
+    assert garden.event("GET", "p1", gone["_key"]).json()["hidden_because"] == "waiting"
+    garden.event("PATCH", "p1", gone["_key"], visibility="public")
+    assert {item["event_type"] for item in _listed(db)} == {"new_leaf", "removed"}
+
+
+def test_the_profile_of_another_plant_does_not_make_this_one_wait(db, garden) -> None:
+    _share(garden)
+    _share(garden, "p2", slug="lisa")
+    _told(garden, new_leaf="auto")
+    assert garden.call("POST", "p2", "/status", status="paused").status_code == 200
+    _milestone(db, by="other")
+    assert len(_listed(db)) == 1
+
+
+@pytest.mark.parametrize("rests", [True, False])
+def test_a_watering_that_names_the_bed_again_waits_only_if_the_profile_rests(db, garden, rests) -> None:
+    """Its event went with the bed and comes back with it: new to the profile, whenever it was recorded."""
+    _share(garden)
+    _told(garden, watered="auto")
+    for slot in ("slot_1", "slot_2"):
+        db.collection(col.SLOTS).insert({"_key": slot, "location_key": "bed", "slot_id": slot}, overwrite=True)
+    db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "slot_key": "slot_1"})
+    logs = ArangoWateringLogRepository(db)
+    log = logs.create(WateringLog(tenant_key=A, logged_at=datetime.now(UTC), volume_liters=1, slot_keys=["slot_1"]))
+    assert len(_listed(db)) == 1
+
+    def places(*slots: str) -> None:
+        logs.update(log.key, logs.get_by_key(log.key).model_copy(update={"slot_keys": list(slots)}))
+
+    places("slot_2")
+    assert _listed(db) == []
+    if rests:
+        _rests(garden, db, "paused")
+    places("slot_1")
+    assert _of_source(db, log.key)["source_deleted_at"] is None
+    assert len(_listed(db)) == (0 if rests else 1)

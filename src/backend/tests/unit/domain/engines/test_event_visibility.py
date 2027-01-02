@@ -69,6 +69,19 @@ def test_my_own_photo_or_milestone_does_not_wait_for_the_mode(mode) -> None:
     assert EventVisibilityEngine.level(erased, _all(mode)) == by_mode
 
 
+@pytest.mark.parametrize("own", [True, False])
+def test_what_was_recorded_while_the_profile_rested_waits_for_a_hand(own) -> None:
+    event = _event("new_leaf", waits_for_release=True, released_by_own_action=own)
+    profile = _all(EventMode.AUTO)
+    assert EventVisibilityEngine.level(event, profile) == "internal"
+    assert EventVisibilityEngine.is_waiting(event, profile)
+    chosen = event.model_copy(update={"visibility": EventVisibility.PUBLIC, "visibility_set_by_hand": True})
+    assert EventVisibilityEngine.level(chosen, profile) == "public"
+    assert not EventVisibilityEngine.is_waiting(chosen, profile)
+    kept = _all(EventMode.NONE, show_own_actions_immediately=False)
+    assert not EventVisibilityEngine.is_waiting(event, kept), "nothing would show it"
+
+
 def test_a_stored_level_nobody_chose_says_nothing() -> None:
     assert EventVisibilityEngine.level(_event(visibility="public"), None) == "internal"
 

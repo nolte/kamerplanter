@@ -2750,6 +2750,8 @@ class EventHiddenReason(StrEnum):
     PROFILE = "profile"
     #: The profile does not say since when, or until when, the plant was there, and this event would (PS-PRI-003).
     DATE = "date"
+    #: It was recorded while the profile was paused, blocked or in the archive: it waits until somebody releases it.
+    WAITING = "waiting"
 
 
 class PropagationRole(StrEnum):

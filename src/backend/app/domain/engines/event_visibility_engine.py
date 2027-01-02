@@ -1,7 +1,8 @@
 """Which events of a plant its profile may show, before the profile itself is asked (REQ-055 PS-SOC-004a; F-44). Pure.
 
-Three things decide, in this order: the level somebody chose for the one event, whether it was told after the fact,
-and the rule for its kind. ``PublicProjectionEngine`` then holds the result to the level of the profile.
+In this order: the level somebody chose for the one event, whether it was recorded while the profile rested, whether it
+was told after the fact, and the rule for its kind. ``PublicProjectionEngine`` then holds the result to the level of
+the profile.
 """
 
 from __future__ import annotations
@@ -33,6 +34,21 @@ class EventVisibilityEngine:
         """
         if event.visibility_set_by_hand:
             return event.visibility
+        if event.waits_for_release:
+            return EventVisibility.INTERNAL
+        return cls._by_rule(event, identity)
+
+    @classmethod
+    def is_waiting(cls, event: PlantEvent, identity: PlantIdentity | None) -> bool:
+        """Whether it would be shown, had it not been recorded while the profile rested (PS-SOC-004a)."""
+        return (
+            event.waits_for_release
+            and not event.visibility_set_by_hand
+            and cls._by_rule(event, identity) is EventVisibility.PUBLIC
+        )
+
+    @classmethod
+    def _by_rule(cls, event: PlantEvent, identity: PlantIdentity | None) -> EventVisibility:
         if event.never_posts:
             return EventVisibility.INTERNAL
         policy = identity.event_policy if identity is not None else DEFAULT_POLICY
