@@ -1265,7 +1265,7 @@ An event is never more visible than the profile. If the profile has a lower leve
 }
 ```
 
-`disclose` releases details of a kind; `disclosable` lists the possible ones. When a released text looks like an address or names a member, the profile leaves it out and `withheld_texts` names it. `PATCH` to `public` then answers `409 identity.text_hints`, and you can confirm the text with `confirm_hints`. This stays so when the member leaves the garden, deletes the account or changes their name: the text is missing until somebody confirms it. What was confirmed before stays visible.
+`disclose` releases details of a kind; `disclosable` lists the possible ones. When a released text looks like an address or names a member, the profile leaves it out and `withheld_texts` names it. `PATCH` to `public` then answers `409 identity.text_hints`, and you can confirm the text with `confirm_hints`. This stays so when the member leaves the garden, deletes the account or changes their name: the text is missing until somebody confirms it. What was confirmed before stays visible. If you delete the profile, the next one asks about all these texts again. The texts of the profile itself, such as `bio`, ask before you share it too. An account can change its display name at most ten times a day (`RATE_LIMIT_DISPLAY_NAME_CHANGES`); after that `PATCH /api/v1/users/me` answers `429 RATE_LIMIT_EXCEEDED`.
 
 | Status | `error_code` | Meaning |
 |--------|--------------|---------|

@@ -73,6 +73,28 @@ _EVERYDAY_NAMES = (
     "hazel heather holly hope iris ivy jasmine june lily long mark may olive poppy rich rose rosemary sage short small "
     "summer sunny violet white will winter wood woods young"
 )
+#: Words that are never part of a name on their own, only within the full name: articles, pronouns, prepositions, and
+#: what the sentences of the events are made of. Otherwise a member called "Das Blatt Neue" would keep ordinary texts
+#: off the page. ``test_no_word_of_an_event_is_part_of_a_name`` holds the list to those sentences.
+_ORDINARY_WORDS = (
+    "der die das den dem des ein eine einen einem einer eines kein keine ich du er sie es wir ihr mich mir dich dir "
+    "ihn ihm uns "
+    "euch sich mein meine meinen meiner dein deine sein seine unser unsere euer eure dieser diese dieses alle "
+    "alles man wer was wie wo wann hier dort heute gestern morgen jetzt schon noch nur auch sehr nicht nichts mehr "
+    "wieder ist sind war waren wird werden hat haben und oder aber denn weil wenn als für mit ohne bei beim von vom zu "
+    "zum zur nach vor aus auf an am in im ins über unter neben zwischen durch gegen seit bis um "
+    "the an this that these those he she it we they you me him her us them my your his its our their who what how "
+    "where when here there today yesterday tomorrow now already still only also very not nothing more longer again is "
+    "are was were will has have had and or but because if as for with without at by from of to after before out on "
+    "into over under between through against since until about no "
+    "neu neue neuen neuer neues new blatt blätter leaf leaves blüte blüten flower flowers frucht früchte fruit fruits "
+    "foto fotos photo photos bild picture pflanze pflanzen plant plants garten garden meilenstein milestone phase "
+    "wachstum wachstumsphase growth tagebuch tagebucheintrag eintrag diary entry problem krankheit disease schädling "
+    "schädlinge pest pests ernte harvest "
+    "beginnt behandelt entdeckt erholt gedüngt geerntet gegossen gekeimt gemessen gepflanzt gepflegt geschnitten "
+    "umgetopft umgezogen vermehrt cared fertilized flowering found germinated harvested measured moved planted "
+    "propagated pruned recovered repotted started treated watered"
+)
 #: "Al", "Jo": as a word of its own it says too little. The full name counts all the same.
 _SHORTEST_NAME = 3
 
@@ -100,7 +122,8 @@ def _words(text: str) -> list[str]:
     return [_folded(word) for word in _typed_words(text)]
 
 
-_CAPITAL_ONLY = frozenset(_words(_EVERYDAY_NAMES))
+_NEVER_ALONE = frozenset(_words(_ORDINARY_WORDS))
+_CAPITAL_ONLY = frozenset(_words(_EVERYDAY_NAMES)) | _NEVER_ALONE
 
 
 @dataclass(frozen=True)
@@ -134,6 +157,7 @@ class Phrases:
     def _name_forms(words: list[str]) -> Iterator[tuple[str, ...]]:
         if len(words) > 1:
             yield tuple(words)
+            words = [word for word in words if word not in _NEVER_ALONE]
         yield from ((word,) for word in words if _names_alone(word))
 
     @classmethod
@@ -323,8 +347,8 @@ class PublicTextRulesEngine:
         for name, text in texts.items():
             digest = text_digest(text)
             named = cls.person_answers(text, people, marks)
-            if name in held:
-                named |= {f"{TextHint.PERSON_NAME.value}:{_SOMEBODY_WHO_LEFT}:{digest}"}
+            if name in held or name.partition(".")[0] in held:  # "links" stands for the label of every link
+                named |= {cls.left_answer(text)}
             hints: dict[TextHint, Collection[str]] = {
                 TextHint.ADDRESS: [digest] if cls.looks_like_address(text) else [],
                 TextHint.OUTSIDE_LINK: [digest] if cls.has_outside_link(text, allowed) else [],
@@ -338,6 +362,11 @@ class PublicTextRulesEngine:
             if named:
                 found += [TextFinding(name, TextHint.PERSON_NAME, digest, named)]
         return found
+
+    @staticmethod
+    def left_answer(text: str) -> str:
+        """What is stored when somebody answered for everybody in ``text`` who has left."""
+        return f"{TextHint.PERSON_NAME.value}:{_SOMEBODY_WHO_LEFT}:{text_digest(text)}"
 
     @staticmethod
     def person_answers(text: str, people: Phrases, marks: NameMarks) -> frozenset[str]:

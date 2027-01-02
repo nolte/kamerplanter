@@ -40,6 +40,7 @@ LIMITS = (
     "rate_limit_profile_report_slug",
     "rate_limit_profile_report_global",
     "rate_limit_identity_slug_taken",
+    "rate_limit_display_name_changes",
 )
 
 

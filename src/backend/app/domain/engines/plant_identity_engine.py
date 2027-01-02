@@ -21,6 +21,7 @@ from app.common.enums import (
     SlugEntryMode,
     SocialActorKind,
     SocialAuditAction,
+    TextHint,
     VisibilityRestriction,
 )
 from app.common.exceptions import (
@@ -44,6 +45,7 @@ from app.domain.models.plant_identity import (
     DISPLAY_NAME_MAX_LENGTH,
     LANGUAGE_MAX_LENGTH,
     LANGUAGE_PATTERN,
+    OWN_NAME_FIELDS,
     PHOTO_FIELDS,
     SLUG_MAX_LENGTH,
     SLUG_MIN_LENGTH,
@@ -589,12 +591,21 @@ class PlantIdentityEngine:
             status=IdentityStatus.DELETED,
             status_reason=IdentityStatusReason.OPERATOR if blocked else None,
             deleted_at=now,
-            held_texts=identity.held_texts,
+            held_texts=cls._names_to_ask_about(identity),
         )
         reason = IdentityStatusReason.PLANT_REMOVED if plant_removed else IdentityStatusReason.USER
         return IdentityChange(
             left, SocialAuditAction.IDENTITY_DELETED, SocialAuditDetails(from_status=identity.status, reason=reason)
         )
+
+    @staticmethod
+    def _names_to_ask_about(identity: PlantIdentity) -> list[str]:
+        """Of the own names, which the next profile of the plant shows again; its other texts are new.
+
+        The confirmations end here. Which name one was about is not stored, so the next profile asks about each.
+        """
+        is_answered = f"{TextHint.PERSON_NAME}:" in " ".join(identity.checked_names)
+        return [name for name in OWN_NAME_FIELDS if is_answered or name in identity.held_texts]
 
     # ── Archive of a garden ───────────────────────────────────────────
 

@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 
+from app.api.v1.auth.router import limiter
 from app.api.v1.users import router as mod
 from app.common.auth import get_current_user
 from app.common.dependencies import get_user_service
@@ -151,3 +152,26 @@ class TestSelfServiceProfileUpdate:
 
         assert response.status_code == 422
         assert store[USER_KEY]["display_name"] == ORIGINAL_NAME
+
+
+class TestTheLimitOnNewNames:
+    """REQ-055 PS-SOC-072 — each new name withholds the texts with the old one, so nobody gets many of them."""
+
+    @pytest.fixture(autouse=True)
+    def _counted(self):
+        limiter.reset()
+        yield
+        limiter.reset()
+
+    def test_the_eleventh_new_name_of_a_day_is_refused(self, client, store):
+        for number in range(10):
+            assert _patch(client, {"display_name": f"Alice {number}"}).status_code == 200
+        refused = _patch(client, {"display_name": "Das Blatt Neue"})
+        assert (refused.status_code, refused.json()["error_code"]) == (429, "RATE_LIMIT_EXCEEDED")
+        assert store[USER_KEY]["display_name"] == "Alice 9"
+        assert _patch(client, {"display_name": "Alice 9", "locale": "en"}).status_code == 200
+
+    def test_what_is_no_new_name_is_not_counted(self, client):
+        for _ in range(15):
+            assert _patch(client, {"display_name": ORIGINAL_NAME, "locale": "en"}).status_code == 200
+        assert _patch(client, {"display_name": "Bea"}).status_code == 200

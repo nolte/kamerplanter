@@ -11,6 +11,7 @@ from app.api.v1.auth.schemas import (
     UserProfileResponse,
 )
 from app.api.v1.privacy.schemas import ErasureCreateRequest
+from app.api.v1.users.display_name_budget import count_new_display_name
 from app.api.v1.users.schemas import (
     ChangePasswordRequest,
     ProfileUpdateRequest,
@@ -75,11 +76,14 @@ def get_profile(
 
 @router.patch("/me", response_model=UserProfileResponse)
 def update_profile(
+    request: Request,
     body: ProfileUpdateRequest,
     current_user: User = Depends(require_account_principal),
     service: UserService = Depends(get_user_service),
 ):
-    """Update the current user's profile."""
+    """Update the current user's profile. 429 `RATE_LIMIT_EXCEEDED` after ten new display names in a day."""
+    if body.display_name is not None and body.display_name != service.get_profile(current_user.key or "").display_name:
+        count_new_display_name(request)
     update = UserProfileUpdate(**body.model_dump(exclude_none=True))
     profile = service.update_profile(current_user.key or "", update)
     return UserProfileResponse(**profile.model_dump())
