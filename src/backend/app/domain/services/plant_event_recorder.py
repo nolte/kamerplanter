@@ -14,6 +14,8 @@ from app.common.request_context import current_request
 from app.common.source_changes import SourceChange
 from app.domain.engines.plant_event_engine import PlantEventEngine, fold_changes
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
+from app.domain.models.plant_event import EventDraft
+from app.domain.models.plant_identity import IdentityRow
 
 #: The time of one recording, all statements together: the action is stored and its caller waits for the answer.
 #: What is not written by then is left to the reconciliation.
@@ -22,6 +24,8 @@ MAX_RECORDING_SECONDS = 3.0
 #: After an index that did not answer in time or at all, nothing is recorded for this long: an action that writes many
 #: sources one by one, or many requests at once, must not wait for the deadline each time.
 PAUSE_SECONDS = 30.0
+
+_PHOTOS = "attachments"
 
 logger = structlog.get_logger(__name__)
 
@@ -40,10 +44,13 @@ class PlantEventRecorder:
         engine: PlantEventEngine,
         *,
         on_failure: Callable[[], None],
+        is_shown: Callable[[IdentityRow], bool],
     ) -> None:
+        """``is_shown`` says whether somebody outside the garden sees this profile now."""
         self._repository = repository
         self._engine = engine
         self._on_failure = on_failure
+        self._is_shown = is_shown
         self._lock = Lock()
         self._paused_until: float | None = None
         self._left_out = 0
@@ -84,6 +91,14 @@ class PlantEventRecorder:
             "plant_event_recording_failed", collections=collections, changes=changes, error=loggable_error(exc)
         )
 
+    def _mark_own_actions(self, drafts: Sequence[EventDraft], acting: str, until: float) -> None:
+        """PS-SOC-004a: a picture somebody else uploaded is theirs, also in an entry of this person."""
+        named = sorted({photo for draft in drafts for photo in draft.attachment_ids})
+        photos = self._repository.load_sources({_PHOTOS: named}, until=until) if named else {}
+        own = {photo["_key"] for photo in photos.values() if "created_by" in photo and photo["created_by"] == acting}
+        for draft in drafts:
+            draft.is_own_action = set(draft.attachment_ids) <= own
+
     @staticmethod
     def _signed_in() -> str | None:
         request = current_request()
@@ -97,8 +112,8 @@ class PlantEventRecorder:
         now = datetime.now(UTC)
         plan = self._engine.plan(folded, documents, now=now)
         acting = self._signed_in()
-        for draft in plan.drafts:
-            draft.is_own_action = acting is not None and draft.actor.user_key == acting
-        refused = [] if plan.is_empty() else self._repository.apply(plan, now=now, until=until)
+        if acting is not None:
+            self._mark_own_actions([draft for draft in plan.drafts if draft.actor.user_key == acting], acting, until)
+        refused = [] if plan.is_empty() else self._repository.apply(plan, now=now, until=until, is_shown=self._is_shown)
         for collection, exc in (*plan.unreadable, *refused):
             self._failed([collection], 1, exc)

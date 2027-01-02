@@ -177,6 +177,16 @@ class TextFinding:
     hint: TextHint
     digest: str
 
+    @property
+    def answer(self) -> str:
+        """How it is stored that somebody answered for this hint of this text, and for no other one (PS-SOC-072)."""
+        return f"{self.hint.value}:{self.digest}"
+
+
+def answered_digest(answer: str) -> str:
+    """The digest of the text in a stored ``TextFinding.answer``."""
+    return answer.rpartition(":")[2]
+
 
 #: The setting whose change brings another text, or one at all, before the public.
 _SHOWN_BY: Mapping[str, str] = {

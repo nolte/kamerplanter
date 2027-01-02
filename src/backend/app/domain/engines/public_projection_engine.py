@@ -207,10 +207,10 @@ class PublicProjectionEngine:
         if event.event_type != PlantEventType.PHOTO_ADDED:
             alt_text = f"{alt_text}: {text.partition(' ')[2].rstrip('.')}"
         shown = []
-        for attachment_id in event.attachment_ids:
+        for attachment_id in filter(photos.__contains__, event.attachment_ids):
             url = self._address(self._photo(source.identity, attachment_id, EVENT_PHOTO_SIZE))
             small = self._address(self._photo(source.identity, attachment_id, EVENT_THUMBNAIL_SIZE))
-            if attachment_id in photos and url is not None and small is not None:
+            if url is not None and small is not None:
                 shown.append(PublicEventPhoto(url=url, thumbnail_url=small, alt_text=alt_text))
         return shown
 

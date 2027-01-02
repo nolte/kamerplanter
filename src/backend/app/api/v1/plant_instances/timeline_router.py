@@ -133,7 +133,8 @@ def change_plant_event_visibility(
     once the profile is shared. Events added after the fact (`backfill`, `import`) appear only this way.
 
     404 `event.not_found` as when reading. 409 `identity.text_hints` for `public`, when a text of the event that the
-    rules release may say too much; it uses the same budget as the other changes of a profile.
+    rules release may say too much; it uses the same budget as the other changes of a profile. Another 409 when the
+    profile was deleted or changed meanwhile: nothing is stored, and the request can be sent again.
     """
     profile_events.set_visibility(
         key,

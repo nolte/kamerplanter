@@ -62,6 +62,12 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
     "rate_limit_profile_report_global": (
         "REQ-055 F-42: 200 reports a day in the installation. TC-055-046 sends one per run."
     ),
+    "social_public_rate_limit_global": (
+        "REQ-055 F-42: 1200 reads of public pages a minute, twice what the harness allows its one sender."
+    ),
+    "social_public_media_rate_limit_global": (
+        "REQ-055 F-44: 6000 pictures a minute, as many as the harness allows its one sender."
+    ),
     "rate_limit_calendar_feed": (
         "No E2E test fetches a feed.ics URL (#2226): test_req015_calendar.py only reads the "
         "issued URL text, the browser never requests it. Calendar clients poll a subscription "
@@ -162,7 +168,7 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
 
 
 def _limits_gating_a_route() -> set[str]:
-    """Every ``settings.rate_limit_*`` a route decorator applies, or a router counts by hand.
+    """Every ``settings.rate_limit_*`` and ``settings.social_public_*rate_limit*`` a route decorator applies, or a router counts by hand.
 
     By hand (``limits.parse``, ``_count`` of ``public_plants/limits.py``) counts what a decorator cannot: only one kind
     of answer, or one address for all senders together.
@@ -175,18 +181,18 @@ def _limits_gating_a_route() -> set[str]:
     for path in _API_ROOT.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         for match in re.finditer(
-            r"(?:@limiter\.(?:shared_)?limit|\b_count|\bparse(?:_rate_limit)?)\(\s*settings\.(rate_limit_[a-z_]+)",
+            r"(?:@limiter\.(?:shared_)?limit|\b_count|\bparse(?:_rate_limit)?)\(\s*settings\.((?:social_public_(?:media_)?)?rate_limit[a-z_]*)",
             text,
         ):
             found.add(match.group(1))
     return found
 
 
-#: A ``RATE_LIMIT_*`` assignment in the compose file's environment block.
+#: A ``RATE_LIMIT_*`` or ``SOCIAL_PUBLIC_*RATE_LIMIT*`` assignment in the compose file's environment block.
 #: Anchored at the start of the line (after indentation) so a commented-out
 #: override — the exact thing this guard must not accept as present — does not
 #: match.
-_OVERRIDE = re.compile(r"^\s*(RATE_LIMIT_[A-Z_]+)\s*:", re.MULTILINE)
+_OVERRIDE = re.compile(r"^\s*((?:SOCIAL_PUBLIC_(?:MEDIA_)?)?RATE_LIMIT[A-Z_]*)\s*:", re.MULTILINE)
 
 
 def _harness_overrides() -> set[str]:

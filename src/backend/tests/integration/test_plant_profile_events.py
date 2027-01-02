@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
+from threading import Thread
 from typing import Any
 
 import pytest
@@ -14,14 +16,17 @@ from app.common.dependencies import bind_plant_event_recorder
 from app.common.enums import PlantEventType, TenantRole
 from app.common.request_context import bind_actor, clear_request, start_request
 from app.common.source_changes import source_changes_suspended
+from app.config.settings import settings
 from app.data_access.arango import collections as col
-from app.data_access.arango import plant_identity_lifecycle
+from app.data_access.arango import plant_event_repository, plant_identity_lifecycle
 from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
 from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.data_access.arango.public_profile_switch_repository import SWITCH_KEY
 from app.data_access.arango.transactions import TransactionCollection
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.domain.models.watering_log import WateringLog
 from app.domain.services import plant_profile_event_service
@@ -30,7 +35,7 @@ from tests.support.arango_integration import run_database_name
 from tests.support.plant_identity_http import Garden
 from tests.support.plant_identity_pictures import Pictures
 from tests.support.plant_identity_public import DATA, accesses, visitor, whole
-from tests.support.plant_identity_world import A, audit, lay_out, profile_of, put, service_over
+from tests.support.plant_identity_world import ADDRESSES, PERIOD, A, audit, lay_out, profile_of, put, service_over
 from tests.support.seed_boot import create_database
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -56,6 +61,8 @@ def db(database, monkeypatch):
     for key, name in (("me", "Lena"), ("other", "Malte")):
         put(database, col.USERS, _key=key, display_name=name, email=f"{key}@example.org", is_active=True)
         put(database, col.MEMBERSHIPS, _key=f"m_{key}", tenant_key=A, user_key=key, role="grower", is_active=True)
+    # The recorder of the application asks the switch of the installation, which here is in the period of the tests.
+    database.collection(col.SYSTEM_META).insert({"_key": SWITCH_KEY, "period": PERIOD}, overwrite=True)
     yield database
     clear_request()
     app.dependency_overrides.clear()
@@ -621,6 +628,10 @@ def test_every_no_is_the_answer_of_the_profile_and_costs_the_same(db, garden, mo
     for address in ("nobody", "lisa", "lisa~wrong", "only-here", f"only-here~{secret}"):
         ask(address, address)
     ask("switched off", "mona", public=False)
+    with source_changes_suspended():
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "species_key": "hemp"})
+        ask("cannabis", "mona")
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "species_key": "monstera"})
     for why, fields in {
         "blocked": {"status": "suspended", "status_reason": "operator"},
         "another period": {"level_chosen_in": "an-earlier-one"},
@@ -959,8 +970,8 @@ def test_a_photo_recorded_while_the_profile_is_deleted_is_not_for_the_next_one(d
     _share(garden)
     asks = ArangoPlantEventRepository._release_own_actions
 
-    def asks_and_then_it_is_gone(self, rows, until) -> None:
-        asks(self, rows, until)
+    def asks_and_then_it_is_gone(self, *args: Any) -> None:
+        asks(self, *args)
         _delete(garden)
 
     with monkeypatch.context() as late, signed_in():
@@ -978,3 +989,261 @@ def test_with_the_plant_its_events_go_too(db, garden) -> None:
     garden.event("PATCH", "p1", "e1", visibility="public")
     assert ArangoPlantInstanceRepository(db).delete("p1")
     assert db.collection(col.PLANT_EVENTS).count() == 0
+
+
+# ── An own action is meant for a profile somebody sees (PS-SOC-004a) ──
+
+
+def _nobody_sees_it(db, why: str):
+    """Keeps the profile of ``p1`` from everybody, whatever its level says; the answer undoes it."""
+    with source_changes_suspended():
+        if why == "blocked":
+            _stored(db, "p1", status="suspended", status_reason="operator")
+            return lambda: _stored(db, "p1", status="active", status_reason=None)
+        if why == "an older period":
+            _stored(db, "p1", level_chosen_in="an-earlier-one")
+            return lambda: _stored(db, "p1", level_chosen_in=PERIOD)
+        if why == "switched off":
+            db.collection(col.SYSTEM_META).update({"_key": SWITCH_KEY, "period": None})
+            return lambda: db.collection(col.SYSTEM_META).update({"_key": SWITCH_KEY, "period": PERIOD})
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "species_key": "hemp"})
+        return lambda: db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "species_key": "monstera"})
+
+
+NOT_SEEN = ["blocked", "an older period", "switched off", "a restricted species"]
+
+
+@pytest.mark.parametrize("why", NOT_SEEN)
+def test_what_is_recorded_while_nobody_sees_the_profile_does_not_come_out_later(db, garden, pictures, why) -> None:
+    _share(garden, avatar_attachment_id=None)
+    undo = _nobody_sees_it(db, why)
+    with signed_in():
+        _photo(pictures)
+        _milestone(db)
+    with source_changes_suspended():
+        undo()
+    assert _listed(db) == []
+    with signed_in():
+        _milestone(db)
+    assert len(_listed(db)) == 1, "what is recorded now appears"
+
+
+def test_a_photo_added_while_nobody_sees_the_profile_takes_the_entry_back(db, garden, pictures) -> None:
+    _share(garden, avatar_attachment_id=None)
+    diary = ArangoPlantDiaryRepository(db)
+    with signed_in():
+        entry = _milestone(db)
+        assert len(_listed(db)) == 1
+        undo = _nobody_sees_it(db, "blocked")
+        diary.update(entry, diary.get_by_key(entry).model_copy(update={"photo_refs": [pictures.upload()]}))
+    with source_changes_suspended():
+        undo()
+    assert _listed(db) == []
+
+
+@pytest.mark.parametrize("when", ["recorded", "edited"])
+@pytest.mark.parametrize(("by", "appears"), [("me", True), ("other", False)])
+def test_an_own_entry_with_a_photo_of_somebody_else_waits_for_its_release(
+    db, garden, pictures, when, by, appears
+) -> None:
+    """The lead may put the photo of another member into an entry: that is no release by its owner."""
+    _share(garden, avatar_attachment_id=None)
+    photo = pictures.upload()
+    db.collection(col.ATTACHMENTS).update({"_key": photo, "created_by": by})
+    diary = ArangoPlantDiaryRepository(db)
+    with signed_in():
+        entry = _milestone(db, photo_refs=[photo] if when == "recorded" else [])
+        if when == "edited":
+            diary.update(entry, diary.get_by_key(entry).model_copy(update={"photo_refs": [photo]}))
+    assert _of_source(db, entry)["attachment_ids"] == [photo]
+    assert bool(_listed(db)) is appears
+
+
+# ── A hint is answered for, not a text (PS-SOC-072) ───────────────────
+
+
+def test_a_text_nobody_was_asked_about_gets_its_hint_later(db, garden) -> None:
+    _share(garden)
+    entry = _milestone(db, by="other", title="Das Blatt von Ostrid")
+    event = _of_source(db, entry)["_key"]
+    _told(garden, new_leaf={"mode": "review", "disclose": ["title"]})
+    assert garden.event("PATCH", "p1", event, visibility="public").status_code == 200
+    assert _listed(db)[0]["title"] == "Das Blatt von Ostrid"
+    _joins(db, "Ostrid")
+    assert _listed(db)[0]["title"] is None
+    assert garden.event("GET", "p1", event).json()["withheld_texts"] == ["title"]
+
+
+def test_an_answer_for_one_hint_is_none_for_another(db, garden) -> None:
+    _share(garden)
+    event = _of_source(db, _milestone(db, by="other", title="Ostweg 3 mit Ostrid"))["_key"]
+    _told(garden, new_leaf={"mode": "review", "disclose": ["title"]})
+
+    def asked() -> list[dict[str, str]]:
+        answer = garden.event("PATCH", "p1", event, visibility="public")
+        assert answer.status_code == 409, answer.text
+        return [{name: row[name] for name in ("field", "hint", "digest")} for row in answer.json()["details"]]
+
+    first = asked()
+    assert [row["hint"] for row in first] == ["address"]
+    assert garden.event("PATCH", "p1", event, visibility="public", confirm_hints=first).status_code == 200
+    assert _listed(db)[0]["title"] == "Ostweg 3 mit Ostrid"
+    _joins(db, "Ostrid")
+    assert _listed(db)[0]["title"] is None
+    second = asked()
+    assert [row["hint"] for row in second] == ["person_name"], "the first one is answered"
+    assert garden.event("PATCH", "p1", event, visibility="public", confirm_hints=second).status_code == 200
+    assert _listed(db)[0]["title"] == "Ostweg 3 mit Ostrid"
+
+
+def _joins(db, name: str) -> None:
+    put(db, col.USERS, _key="new", display_name=name, email="new@example.org", is_active=True)
+    put(db, col.MEMBERSHIPS, _key="m_new", tenant_key=A, user_key="new", role="viewer", is_active=True)
+
+
+# ── More about pictures ───────────────────────────────────────────────
+
+
+def _urls(db, address: str = "mona") -> list[str]:
+    return [url for item in _listed(db, address) for photo in item["photos"] for url in photo.values() if "/" in url]
+
+
+def test_a_photo_in_two_events_is_reachable_while_one_of_them_is_shown(db, garden, pictures) -> None:
+    _share(garden, avatar_attachment_id=None)
+    photo = _photo(pictures, by="other")
+    for event in ("shown", "hidden"):
+        _event(db, event, attachment_ids=[photo])
+    garden.event("PATCH", "p1", "shown", visibility="public")
+    garden.event("PATCH", "p1", "hidden", visibility="internal")
+    (url, _) = _urls(db)
+    assert pictures.visitor().get(url).status_code == 200
+    garden.event("PATCH", "p1", "shown", visibility="internal")
+    assert pictures.visitor().get(url).status_code == 404
+
+
+@pytest.mark.parametrize("why", [why for why in NOT_SEEN if why != "switched off"])
+def test_a_picture_goes_with_the_profile(db, garden, pictures, why) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _event(db, "e1", attachment_ids=[_photo(pictures, by="other")])
+    garden.event("PATCH", "p1", "e1", visibility="public")
+    urls = _urls(db)
+    assert {pictures.visitor().get(url).status_code for url in urls} == {200}
+    undo = _nobody_sees_it(db, why)
+    assert {pictures.visitor().get(url).status_code for url in urls} == {404}
+    with source_changes_suspended():
+        undo()
+    assert {pictures.visitor().get(url).status_code for url in urls} == {200}
+
+
+@pytest.mark.parametrize("named_by_an_event", [True, False])
+def test_an_address_made_for_the_photo_of_another_plant_shows_nothing(db, garden, pictures, named_by_an_event) -> None:
+    """Even signed with the key of the installation."""
+    _share(garden, avatar_attachment_id=None)
+    own, foreign = _photo(pictures, by="other"), pictures.of_plant("p2")
+    _event(db, "e1", attachment_ids=[own, foreign] if named_by_an_event else [own])
+    garden.event("PATCH", "p1", "e1", visibility="public")
+    (url, _) = _urls(db)
+    place, _, address = url.rpartition("/")
+    image = ADDRESSES.image_at(address)
+    assert isinstance(image, PublicImage) and image.attachment_id == own
+    made = ADDRESSES.address_of(replace(image, attachment_id=foreign))
+    assert pictures.visitor().get(f"{place}/{address}").status_code == 200
+    assert pictures.visitor().get(f"{place}/{made}").status_code == 404
+
+
+def test_a_picture_is_reachable_exactly_as_far_back_as_the_list_goes(db, garden, pictures, monkeypatch) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _event(db, "old", at="2026-04-01T09:00:00Z", attachment_ids=[_photo(pictures, by="other")])
+    garden.event("PATCH", "p1", "old", visibility="public")
+    (url, _) = _urls(db)
+    _told(garden, watered="auto")
+    for day in (2, 3):
+        _event(db, f"w{day}", at=f"2026-04-0{day}T09:00:00Z")
+    assert pictures.visitor().get(url).status_code == 200
+    monkeypatch.setattr(plant_profile_event_service, "MAX_PROFILE_EVENTS", 2)
+    assert _urls(db) == []
+    assert pictures.visitor().get(url).status_code == 404
+
+
+def test_no_address_is_made_for_a_picture_that_is_not_shown(db, garden, pictures, monkeypatch) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _event(db, "e1", attachment_ids=[_photo(pictures, by="other"), pictures.of_plant("p2")])
+    garden.event("PATCH", "p1", "e1", visibility="public")
+    made: list[PublicImage] = []
+    address = PublicMediaAddressEngine.address_of
+    monkeypatch.setattr(
+        PublicMediaAddressEngine, "address_of", lambda self, image: made.append(image) or address(self, image)
+    )
+    assert len(_urls(db)) == len(made) == 2
+
+
+def test_events_and_pictures_have_a_budget_each(db, garden, pictures, monkeypatch) -> None:
+    """One list asks for more pictures than a visitor may open pages."""
+    _share(garden, avatar_attachment_id=None)
+    _event(db, "e1", attachment_ids=[_photo(pictures, by="other")])
+    garden.event("PATCH", "p1", "e1", visibility="public")
+    (url, _) = _urls(db)
+    monkeypatch.setattr(settings, "social_public_rate_limit", "2/minute")
+    monkeypatch.setattr(settings, "social_public_media_rate_limit", "3/minute")
+    monkeypatch.setattr(limiter, "enabled", True)
+    limiter.reset()
+    visitor(db)
+    client = pictures.visitor()
+    assert [client.get(url).status_code for _ in range(4)] == [200, 200, 200, 429]
+    assert [client.get(f"{DATA}{slug}/events").status_code for slug in ("mona", "nobody", "mona")] == [200, 404, 429]
+
+
+# ── A release and a deletion at once (PS-PI-019) ──────────────────────
+
+
+def test_a_release_for_a_profile_that_was_deleted_meanwhile_is_refused(db, garden, monkeypatch) -> None:
+    _share(garden)
+    _event(db, "e1")
+    stores = ArangoPlantEventRepository.set_level
+
+    def deleted_first(self, *args: Any, **kwargs: Any) -> bool:
+        _delete(garden)
+        return stores(self, *args, **kwargs)
+
+    with monkeypatch.context() as late:
+        late.setattr(ArangoPlantEventRepository, "set_level", deleted_first)
+        refused = garden.event("PATCH", "p1", "e1", visibility="public")
+    assert refused.status_code == 409, refused.text
+    _share_again(db, garden, was_blocked=False)
+    assert _listed(db, "lisa") == []
+    assert garden.event("PATCH", "p1", "e1", visibility="public").status_code == 200
+
+
+def test_a_deletion_that_starts_during_a_release_waits_and_takes_it_back(db, garden, monkeypatch) -> None:
+    """It would otherwise not see the release: nothing of this event was released when it began."""
+    _share(garden)
+    _event(db, "e1")
+    deletion = Thread(target=_delete, args=(garden,))
+    reads = plant_event_repository.get_document
+
+    def read_and_then_it_begins(*args: Any) -> Any:
+        found = reads(*args)
+        deletion.start()
+        deletion.join(timeout=2.0)
+        return found
+
+    with monkeypatch.context() as during:
+        during.setattr(plant_event_repository, "get_document", read_and_then_it_begins)
+        assert garden.event("PATCH", "p1", "e1", visibility="public").status_code == 200
+    deletion.join(timeout=20.0)
+    assert profile_of(db, "p1") is None
+    event = db.collection(col.PLANT_EVENTS).get("e1")
+    assert (event["visibility"], event["visibility_set_by_hand"]) == ("internal", False)
+
+
+def test_keeping_an_event_inside_needs_no_profile(db, garden, monkeypatch) -> None:
+    _share(garden)
+    _event(db, "e1")
+    stores = ArangoPlantEventRepository.set_level
+
+    def deleted_first(self, *args: Any, **kwargs: Any) -> bool:
+        _delete(garden)
+        return stores(self, *args, **kwargs)
+
+    monkeypatch.setattr(ArangoPlantEventRepository, "set_level", deleted_first)
+    assert garden.event("PATCH", "p1", "e1", visibility="internal").status_code == 200

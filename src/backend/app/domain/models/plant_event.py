@@ -312,7 +312,7 @@ class PlantEvent(BaseModel):
     #: Somebody signed in recorded their own photo or milestone while the profile was shared (PS-SOC-004a). It names
     #: nobody; an edit by somebody else that adds a photo takes it back.
     released_by_own_action: bool = False
-    #: Digests of the released texts somebody has answered for (PS-SOC-072), like ``PlantIdentity.checked_names``.
+    #: The hints somebody has answered for (PS-SOC-072), each as kind and digest of the text: ``TextFinding.answer``.
     checked_texts: list[str] = Field(default_factory=list)
     payload: dict[str, Any] = Field(default_factory=dict)
     attachment_ids: list[str] = Field(default_factory=list, max_length=MAX_EVENT_ATTACHMENTS)

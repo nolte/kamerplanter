@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
 from app.common.enums import EventVisibility, PlantEventType
 from app.domain.models.plant_event import EventPlan
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall
+from app.domain.models.plant_identity import IdentityRow
 from app.domain.models.plant_timeline import ProfileEvents, TimelineCursor, TimelineFilter, TimelineRow
 
 
@@ -26,8 +27,12 @@ class IPlantEventRepository(ABC):
         """
 
     @abstractmethod
-    def apply(self, plan: EventPlan, *, now: datetime, until: float) -> list[tuple[str, Exception]]:
+    def apply(
+        self, plan: EventPlan, *, now: datetime, until: float, is_shown: Callable[[IdentityRow], bool]
+    ) -> list[tuple[str, Exception]]:
         """Write ``plan`` for the plants its sources name; returns the collection and error of every refused draft.
+
+        ``is_shown`` says whether a profile is seen outside its garden now: only then an own action is meant for it.
 
         Every event takes its tenant from the plant, and a source that states another tenant reaches no plant.
         """
@@ -61,6 +66,7 @@ class IPlantEventRepository(ABC):
         visibility: EventVisibility | None,
         *,
         checked_texts: Sequence[str],
+        released_for: str | None,
         plant_key: str,
         tenant_key: str,
         now: datetime,

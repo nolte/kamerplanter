@@ -1250,7 +1250,7 @@ In the app all of this is in the ["Profile" tab](../user-guide/plant-profiles.md
 **What appears on the profile.** Every event in the timeline carries `visibility`, `visibility_set_by_hand`, `effective_visibility` and `hidden_because`. It appears when one of these holds:
 
 1. You released it: `PATCH …/timeline/events/{event_key}` with `{"visibility": "public"}`. Your choice wins over every rule, also with `internal`; `null` leaves the event to the rule again. Events that were added later or imported appear only this way.
-2. It is a photo or a milestone somebody signed in recorded themselves while the profile was shared. `"show_own_actions_immediately": false` in the rules turns this off. A photo sent with an API key does not count.
+2. It is a photo or a milestone somebody signed in recorded themselves with only their own photos and while the profile could really be seen, so for example not while it was blocked. `"show_own_actions_immediately": false` in the rules turns this off. A photo sent with an API key does not count.
 3. The rule for its kind is `auto`. With `review` and `none` it does not appear.
 
 An event is never more visible than the profile. A higher level is no error: it is stored and applies once you share the profile. `followers` acts like `internal` until an account can be linked.

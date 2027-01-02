@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -10,14 +10,19 @@ from time import monotonic
 from typing import Any, cast
 
 import structlog
+from arango.collection import StandardCollection
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
 from pydantic import ValidationError
 
-from app.common.enums import EventActorKind, EventOrigin, EventVisibility, IdentityVisibility, PlantEventType
+from app.common.enums import EventActorKind, EventOrigin, EventVisibility, PlantEventType
+from app.common.exceptions import WriteConflictError
 from app.common.source_changes import SOURCE_COLLECTIONS
 from app.data_access.arango import collections as col
+from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.plant_identity_repository import shared_profiles_of
+from app.data_access.arango.transactions import lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.storage.storage_key_builder import generate_ulid
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.models.plant_event import (
@@ -29,6 +34,7 @@ from app.domain.models.plant_event import (
     is_photo_or_milestone,
 )
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall, StoredEvent
+from app.domain.models.plant_identity import IdentityRow
 from app.domain.models.plant_timeline import (
     ProfileEvents,
     TimelineCursor,
@@ -311,16 +317,20 @@ LET site = bed.site_key == null ? null : DOCUMENT(CONCAT("{col.SITES}/", bed.sit
 RETURN {{
   timezone: site.tenant_key == @tenant_key ? site.timezone : null,
   events: (
+    FOR shown IN (
     FOR e IN {col.PLANT_EVENTS}
       FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
       FILTER e.source_deleted_at == null AND e.aggregated_into == null
       LET is_retold = e.recovered_by_reconcile == true OR e.origin IN {_RETOLD}
       LET is_told = e.event_type IN @told_types OR (@tells_own_actions AND e.released_by_own_action == true)
       FILTER e.visibility_set_by_hand == true ? e.visibility == "{EventVisibility.PUBLIC}" : is_told AND NOT is_retold
-      FILTER @attachment_id == null OR @attachment_id IN e.attachment_ids
       SORT DATE_TIMESTAMP(e.occurred_at) DESC, e._key DESC
       LIMIT @limit
       RETURN e
+    )
+      // After the limit: a picture is reachable exactly while the list can name its event.
+      FILTER @attachment_id == null OR @attachment_id IN shown.attachment_ids
+      RETURN shown
   )
 }}
 """
@@ -329,13 +339,6 @@ _TITLES = f"""
 FOR entry IN {col.PLANT_DIARY_ENTRIES}
   FILTER entry._key IN @keys AND entry.tenant_key == @tenant_key AND entry.plant_key == @plant_key
   RETURN [entry._key, entry.title]
-"""
-
-#: The plants whose profile somebody outside the garden sees, or would see once the operator shows profiles again.
-_SHARED_PLANTS = f"""
-FOR i IN {col.PLANT_IDENTITIES}
-  FILTER i.plant_instance_key IN @plants AND i.visibility IN @shared
-  RETURN i.plant_instance_key
 """
 
 # ── Backfill and reconciliation (F-26) ───────────────────────────────────────
@@ -571,7 +574,9 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         }
 
     @_unanswered_is_a_timeout()
-    def apply(self, plan: EventPlan, *, now: datetime, until: float) -> list[tuple[str, Exception]]:
+    def apply(
+        self, plan: EventPlan, *, now: datetime, until: float, is_shown: Callable[[IdentityRow], bool]
+    ) -> list[tuple[str, Exception]]:
         stamp = now.isoformat()
         if plan.repoints:
             repoints: list[Any] = [{"old": _ref(r.old), "new": _ref(r.new)} for r in plan.repoints]
@@ -584,7 +589,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             self._db.aql.execute(
                 _REMOVE_SOURCE, bind_vars={"removals": removals, "now": stamp}, max_runtime=_limit(until)
             )
-        refused = self._write_drafts(plan.drafts, now, stamp, until)
+        refused = self._write_drafts(plan.drafts, now, stamp, until, is_shown)
         if plan.attributions:
             attributions: list[Any] = [
                 {"source": _ref(a.source), "origin": a.origin, "actor": a.actor.model_dump(mode="json")}
@@ -596,7 +601,12 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         return refused
 
     def _write_drafts(
-        self, drafts: Sequence[EventDraft], now: datetime, stamp: str, until: float
+        self,
+        drafts: Sequence[EventDraft],
+        now: datetime,
+        stamp: str,
+        until: float,
+        is_shown: Callable[[IdentityRow], bool],
     ) -> list[tuple[str, Exception]]:
         if not drafts:
             return []
@@ -626,7 +636,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                 writes.add(self._writes_of(draft, found, now))
             except Exception as exc:  # noqa: BLE001 - a payload its type refuses costs this source its event only
                 refused.append((draft.source.collection, exc))
-        self._release_own_actions(writes.rows, until)
+        self._release_own_actions(writes.rows, until, is_shown)
         if writes.edits:
             self._db.aql.execute(_RETYPE, bind_vars={"edits": writes.edits}, max_runtime=_limit(until))
         if writes.named:
@@ -646,25 +656,37 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             self._db.aql.execute(_WRITE, bind_vars={"rows": writes.rows, "now": stamp}, max_runtime=_limit(until))
         return refused
 
-    def _release_own_actions(self, rows: Sequence[dict[str, Any]], until: float) -> None:
-        """PS-SOC-004a: whoever records a photo or milestone while the profile is shared means it for the profile.
+    def _release_own_actions(
+        self, rows: Sequence[dict[str, Any]], until: float, is_shown: Callable[[IdentityRow], bool]
+    ) -> None:
+        """PS-SOC-004a: whoever records a photo or milestone while the profile is seen means it for the profile.
 
-        Decided now and for good: a profile that is shared later does not bring out what was recorded before.
+        Decided now and for good: a profile that is seen later does not bring out what was recorded before, and a
+        photo added to an entry while nobody sees the profile takes the entry back.
         """
         own = [
-            row["event"]
+            row
             for row in rows
-            if row["is_own"] and is_photo_or_milestone(row["event"]["event_type"], row["event"]["payload"])
+            if row["is_own"]
+            and (
+                row["event"]["attachment_ids"]
+                or is_photo_or_milestone(row["event"]["event_type"], row["event"]["payload"])
+            )
         ]
         if not own:
             return
-        bind_vars: dict[str, Any] = {
-            "plants": list({event["plant_instance_key"] for event in own}),
-            "shared": [IdentityVisibility.UNLISTED, IdentityVisibility.PUBLIC],
+        plants = {row["event"]["plant_instance_key"] for row in own}
+        shown = {
+            profile.identity.plant_instance_key
+            for profile in shared_profiles_of(self._db, plants, max_runtime=_limit(until))
+            if is_shown(profile)
         }
-        shared = set(_rows(self._db.aql.execute(_SHARED_PLANTS, bind_vars=bind_vars, max_runtime=_limit(until))))
-        for event in own:
-            event["released_by_own_action"] = event["plant_instance_key"] in shared
+        for row in own:
+            event = row["event"]
+            row["is_own"] = event["plant_instance_key"] in shown
+            event["released_by_own_action"] = row["is_own"] and is_photo_or_milestone(
+                event["event_type"], event["payload"]
+            )
 
     @staticmethod
     def _new_places(draft: EventDraft, places: list[str]) -> list[str]:
@@ -697,7 +719,8 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             event = self._event(draft, {"key": "-", "tenant_key": "-", "place": None}, now)
             fields = _EDITABLE if keeps_actor else (*_EDITABLE, "origin", "actor")
             changes = {name: event[name] for name in fields}
-            writes.in_place = [{"source": source, "changes": changes, "is_own": draft.is_own_action}]
+            # Its plants are not known here, so neither is who sees them: a photo added to it waits for its release.
+            writes.in_place = [{"source": source, "changes": changes, "is_own": False}]
         for plant in plants:
             event = self._event(draft, plant, now)
             changes = {name: event[name] for name in (*_EDITABLE, "place_key")}
@@ -772,6 +795,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         visibility: EventVisibility | None,
         *,
         checked_texts: Sequence[str],
+        released_for: str | None,
         plant_key: str,
         tenant_key: str,
         now: datetime,
@@ -787,7 +811,21 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                 "updated_at": now.isoformat(),
             },
         }
-        return bool(_rows(self._db.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
+        if released_for is None:
+            return bool(_rows(self._db.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
+        # Exclusive, like every change of a profile: a deletion takes the releases back before this one or after it.
+        with (
+            lock_timeout_as_conflict("plant_event"),
+            stream_transaction(
+                self._db, write=(col.PLANT_EVENTS,), exclusive=(col.PLANT_IDENTITIES,), entity="plant_event"
+            ) as txn,
+        ):
+            profile: dict[str, Any] | None = get_document(
+                cast("StandardCollection", txn.collection(col.PLANT_IDENTITIES)), released_for
+            )
+            if profile is None or profile.get("plant_instance_key") != plant_key:
+                raise WriteConflictError("plant_event", event_key)
+            return bool(_rows(txn.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
 
     def list_for_profile(
         self,

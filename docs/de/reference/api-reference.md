@@ -1250,7 +1250,7 @@ In der App findest du das alles im [Tab „Profil“](../user-guide/plant-profil
 **Was auf dem Profil erscheint.** Jedes Ereignis im Verlauf trägt `visibility`, `visibility_set_by_hand`, `effective_visibility` und `hidden_because`. Es erscheint, wenn eines davon zutrifft:
 
 1. Du hast es einzeln freigegeben: `PATCH …/timeline/events/{event_key}` mit `{"visibility": "public"}`. Deine Wahl geht jeder Regel vor, auch mit `internal`; `null` überlässt das Ereignis wieder der Regel. Nachgetragene und importierte Ereignisse erscheinen nur auf diesem Weg.
-2. Es ist ein Foto oder ein Meilenstein, den jemand angemeldet selbst angelegt hat, während das Profil geteilt war. `"show_own_actions_immediately": false` in den Regeln schaltet das ab. Ein Foto über einen API-Schlüssel zählt nicht dazu.
+2. Es ist ein Foto oder ein Meilenstein, den jemand angemeldet selbst angelegt hat, nur mit eigenen Fotos und während das Profil wirklich zu sehen war, also zum Beispiel nicht gesperrt. `"show_own_actions_immediately": false` in den Regeln schaltet das ab. Ein Foto über einen API-Schlüssel zählt nicht dazu.
 3. Die Regel für seine Art steht auf `auto`. Bei `review` und `none` erscheint es nicht.
 
 Ein Ereignis ist nie sichtbarer als das Profil. Eine höhere Stufe ist kein Fehler: Sie bleibt gespeichert und gilt, sobald du das Profil teilst. `followers` wirkt bis zur Anbindung eines Kontos wie `internal`.
