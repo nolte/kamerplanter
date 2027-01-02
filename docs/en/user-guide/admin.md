@@ -168,6 +168,31 @@ With **Lift the block**, what the garden chose applies again; the profile can be
 
 ---
 
+## Linked accounts {#linked-accounts}
+
+Later, a garden will be able to link an account at another service such as Mastodon, for a plant or for itself. Kamerplanter already keeps the credentials for that safe. <!-- REQ-055 §12, F-46 -->
+
+!!! warning "Not yet implemented"
+    The way to link an account is still missing. Leave `SOCIAL_ENABLED` at `false` until then.
+
+- **Key:** The credentials are encrypted with a key of their own, which Kamerplanter derives from `FERNET_KEY`. With `SOCIAL_FERNET_KEY` you set one instead. Without a valid key, backend and worker do not start while `SOCIAL_ENABLED=true`.
+- **Limit the servers:** `SOCIAL_INSTANCE_DENYLIST` blocks single servers, `SOCIAL_INSTANCE_ALLOWLIST` admits only the ones you name. Servers in your own network need `SOCIAL_ALLOW_PRIVATE_INSTANCES=true`; in the Helm chart the NetworkPolicy must then allow the way there too.
+- **Backend and worker** need the same values for all these settings. The Helm chart sets them for both under `social`; `SOCIAL_FERNET_KEY` belongs in the Secret `kamerplanter-secrets`. The Compose files that come with Kamerplanter do not pass them on: they run in light mode, where no account can be linked.
+
+### Change the key {#change-the-social-key}
+
+If no key opens the credentials any more, every account has to be linked again. This is how you keep them:
+
+1. Generate a new key, best as described for `FERNET_KEY` in the [environment variables](../reference/environment-variables.md).
+2. Put it into `SOCIAL_FERNET_KEY`. If there is one already, put the new one in front: `new,old`. Leave `FERNET_KEY` as it is and restart backend and worker.
+3. Wait for the next night. At 05:55 UTC `retention.purge_social_connections` encrypts everything again with the new key.
+4. Look for `retention.purge_social_connections.done` in the worker's log. Only when it says `unreadable=0`, remove the old key or change `FERNET_KEY`. Then restart both again.
+
+!!! danger "Do not change `FERNET_KEY` without these steps"
+    Without a `SOCIAL_FERNET_KEY` of their own, the linked accounts depend on `FERNET_KEY`. If you change it directly, their credentials are lost. Other secrets that `FERNET_KEY` protects have to be entered again after a change anyway.
+
+---
+
 ## Release Home Assistant entities {#release-home-assistant-entities}
 
 Kamerplanter is connected to exactly **one** Home Assistant instance — yours, with your token — and uses it for all tenants. So that a tenant cannot reach your household's door contacts, presence sensors or switches, you release to each tenant only the entities it is meant to use: as a sensor, actuator, weather source or notification target. <!-- Issue #2112 -->

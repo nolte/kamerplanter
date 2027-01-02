@@ -18,7 +18,7 @@ For Docker Compose see [Docker Compose permanent operation](docker-dauerbetrieb.
 | Valkey | not needed | Cache and task queue, no domain data |
 
 !!! danger "Without the old secrets a restore is incomplete"
-    Some fields in the database are encrypted with `FERNET_KEY` (for example stored credentials for Home Assistant or weather services), and erasure records depend on `ERASURE_TOMBSTONE_SALT`. If you restore a dump with newly generated values, those fields can no longer be read. Back up `kamerplanter-secrets` together with the dumps and provide the same values when you restore.
+    Some fields in the database are encrypted with `FERNET_KEY` (for example stored credentials for Home Assistant or weather services), and erasure records depend on `ERASURE_TOMBSTONE_SALT`. If you restore a dump with newly generated values, those fields can no longer be read. Back up `kamerplanter-secrets` together with the dumps and provide the same values when you restore. That includes `SOCIAL_FERNET_KEY` if you set it.
 
 ---
 

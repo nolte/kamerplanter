@@ -1359,6 +1359,25 @@ For platform admins only, in full and in light mode. <!-- REQ-055 §9.5, F-42 --
 
 Blocking and lifting need the confirmation `plant_identity_moderation`, see [Authentication](../api/authentication.md); in light mode there is none. The response names key, address and state, but neither texts nor garden.
 
+## Linked accounts {#linked-accounts}
+
+Accounts at other services that a garden linked for a plant (`scope: identity`) or for itself (`scope: tenant`). Path: `/api/v1/t/{tenant_slug}/social/`. <!-- REQ-055 §23.5, F-46 -->
+
+!!! warning "Not yet implemented"
+    Linking an account does not work yet; the way through the sign-in at the service follows. Until then the lists are empty.
+
+| Method | Path | Effect | Role |
+|--------|------|--------|------|
+| `GET` | `/providers` | `{"enabled": false, "providers": []}`: whether accounts can be linked, and at which services. Always answers, also while it is off | viewer |
+| `GET` | `/connections` | all linked accounts of the garden with account name, server and state, including those disconnected in the last 30 days | viewer |
+| `GET` | `/connections/{key}` | one of them | viewer |
+| `POST` | `/connections/{key}/pause` and `/resume` | pause and continue; a second time changes nothing | grower; `tenant`: lead |
+| `POST` | `/{provider}/disconnect` | disconnect: `{"connection_key": "…"}` | whoever linked the account (while a grower) and the lead; `tenant`: the lead only, with the confirmation `social_connection_disconnect`, see [Authentication](../api/authentication.md) |
+
+The permission the service granted is in no response. On disconnecting, Kamerplanter destroys it at once and then asks the service to withdraw it. If the service does not confirm that, the response says `"status_reason": "remote_revoke_failed"`: withdraw it yourself then, in the settings of your account there.
+
+With `SOCIAL_ENABLED=false` every path except `/providers` answers `404`; in light mode the writing ones answer `403`. Error codes: `connection.not_found` (`404`, also for an account of another garden), `connection.revoked` (`409`, already disconnected), `connection.invalid_transition` (`422`, for example continuing a pause nobody began by hand).
+
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 
 All endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/plant-instances/` and require a valid JWT token. <!-- REQ-003 E5/G1 -->

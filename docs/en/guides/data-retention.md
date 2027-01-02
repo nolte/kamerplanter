@@ -26,6 +26,7 @@ Basis: GDPR Art. 5(1)(e). <!-- NFR-011 -->
 | R-48 | Notifications in the notification center | Read: 90 days after being read. Unread: 180 days after creation | Hard-delete (`retention.purge_notifications`, daily at 05:35 UTC); rows of a running reminder stay, see [Notifications (R-48)](#notifications-r-48) | Art. 5(1)(c), (e) |
 | R-28, R-35 | Addresses of plant profiles | Deleted profile: 90 days after deletion. Former address: a year (forwarded) or 90 days (blocked) after the change. When the operator had blocked the deleted profile, a block marker without content and without an address remains (garden, plant, time) until the block is lifted or the plant or the garden is deleted. When a whole garden is deleted for good, its addresses stay locked for another 90 days; kept for this are only a check value of the address and the expiry date, without a reference to the garden (`plant_address_locks`) | The entry is removed and the address is free again (`retention.purge_plant_identity_addresses`, daily at 05:40 UTC) | Art. 6(1)(f) |
 | R-31 | Log of the plant profiles (`social_audit_events`) | 365 days, so that it can be settled later too who changed or deleted a profile | Hard-delete (`retention.purge_social_audit_events`, daily at 05:45 UTC) | Art. 6(1)(f) |
+| R-30 | Linked accounts (`social_connections`) after disconnecting | The permission is destroyed at once. The entry without it stays for 30 days, as proof | Hard delete (`retention.purge_social_connections`, daily 05:55 UTC). If you delete your account or the garden, the entry goes at once; before that, Kamerplanter asks the service to withdraw the permission | Art. 32 |
 | R-66 | Views of a plant profile by day (`plant_identities.view_counter`): only day and number, nothing about the visitors | 30 days, after that one sum only; it ends with the profile | Daily numbers are added up and removed (`retention.fold_profile_views`, daily at 05:50 UTC) | Art. 5(1)(c) |
 
 Every period except R-11 (TTL index), R-06a and R-38 (fixed) is read from exactly one setting (see
@@ -737,6 +738,7 @@ keeping the record longer than declared.
 | R-48 | `retention.purge_notifications` | daily, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
 | R-28, R-35 | `retention.purge_plant_identity_addresses` | daily, 05:40 | fixed: 90 days, or the expiry of the address. Also settles what an older version leaves of deleted plants, gardens and accounts |
 | R-31 | `retention.purge_social_audit_events` | daily, 05:45 | fixed 365 days from the entry |
+| R-30 | `retention.purge_social_connections` | daily, 05:55 | fixed 30 days from disconnecting. Also cleans up what an older version leaves of deleted profiles, gardens and accounts, and brings the credentials under the newest key |
 | R-66 | `retention.fold_profile_views` | daily, 05:50 | `RETENTION_PROFILE_VIEW_DAYS` |
 
 Each task logs its run in structured form (structlog) under its own event name with
