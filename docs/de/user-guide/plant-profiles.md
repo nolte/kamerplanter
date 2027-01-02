@@ -57,10 +57,10 @@ Profile von Cannabis-Pflanzen bleiben im Garten, weil Werbung für Cannabis in D
 
 ## Was soll die Pflanze erzählen? {#was-erzaehlen}
 
-Unter **Was soll … erzählen?** bestimmst du im Tab **Profil**, was aus dem Verlauf auf dem Profil erscheint. Jede Änderung ist sofort gespeichert. Gärtner und Leitung können sie ändern, Beobachter lesen sie. <!-- REQ-055 §12.2, PS-UX-005, F-44 -->
+Unter **Was soll … erzählen?** bestimmst du im Tab **Profil**, was aus dem Verlauf auf dem Profil erscheint. Jede Änderung ist sofort gespeichert. Hat inzwischen jemand anderes etwas geändert, sagt Kamerplanter das und zeigt dir den neuen Stand, statt ihn zu überschreiben. Gärtner und Leitung können sie ändern, Beobachter lesen sie. <!-- REQ-055 §12.2, PS-UX-005, F-44 -->
 
 !!! warning "Neue eigene Fotos und Meilensteine erscheinen meist sofort"
-    Hält jemand aus deinem Garten selbst ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es meist sofort auf dem geteilten Profil. Das gilt auch, wenn für diese Art **Nicht erzählen** gewählt ist. Willst du das nicht, schalte ganz oben **Neue eigene Fotos und Meilensteine sofort zeigen** aus. Was nur deshalb auf dem Profil stand, ist dort dann nicht mehr zu sehen. Nicht von selbst erscheint, was entstand, während andere das Profil nicht sehen konnten, und was ein Foto enthält, das jemand anderes hochgeladen hat. Ob ein Eintrag zu sehen ist, steht im [Verlauf](plant-timeline.md#wer-sieht-einen-eintrag).
+    Hält jemand aus deinem Garten selbst ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es meist sofort auf dem geteilten Profil. Das gilt auch, wenn für diese Art **Nicht erzählen** gewählt ist. Willst du das nicht, schalte ganz oben **Neue eigene Fotos und Meilensteine sofort zeigen** aus. Was nur deshalb auf dem Profil stand, ist dort dann nicht mehr zu sehen. Nicht von selbst erscheint, was entstand, während andere das Profil nicht sehen konnten oder es pausiert oder ein Archiv war, und was ein Foto enthält, das jemand anderes hochgeladen hat. Ob ein Eintrag zu sehen ist, steht im [Verlauf](plant-timeline.md#wer-sieht-einen-eintrag).
 
 Für alles andere wählst du eine Antwort:
 
@@ -68,13 +68,13 @@ Für alles andere wählst du eine Antwort:
 |---------|--------------|
 | **Nicht erzählen** | Es erscheint nicht von selbst |
 | **Erst fragen** | Es erscheint erst, wenn du den Eintrag im Verlauf freigibst. Eine Erinnerung daran gibt es noch nicht |
-| **Gleich erzählen** | Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nachgetragenes erscheint nie von selbst |
+| **Gleich erzählen** | Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nachgetragenes erscheint nie von selbst, und was entstand, während das Profil pausiert oder ein Archiv war, auch nicht |
 
 Zuerst siehst du drei Fragen: besondere Ereignisse wie neues Blatt, Blüte und Umtopfen, das Gießen und alles andere. Unter **Mehr einstellen** wählst du für jede Art einzeln. Seltene Arten wie Ernte oder Krankheit stehen dort, sobald die Pflanze so einen Eintrag hat; ab der Erfahrungsstufe **Fortgeschritten** siehst du alle.
 
 **Was wird gezeigt?** öffnet die Einzelheiten einer Art. Immer dabei sind ein fester Satz wie „Gegossen.“, der Tag und die Fotos. Dazu kannst du zum Beispiel die Blattlänge oder den Titel aus dem Tagebuch freigeben. Gieß- und Düngermengen, Mittel und der Text aus dem Tagebuch lassen sich nicht freigeben.
 
-**Standard wiederherstellen** setzt alles zurück, auch den Schalter ganz oben. Was du an einzelnen Einträgen gewählt hast, bleibt. Löschst du das Profil, enden alle Freigaben mit ihm.
+**Standard wiederherstellen** setzt alles zurück, auch den Schalter ganz oben. Was du an einzelnen Einträgen gewählt hast, bleibt.
 
 Einen einzelnen Eintrag zeigst oder verbirgst du im [Verlauf](plant-timeline.md#wer-sieht-einen-eintrag). Das geht der Auswahl hier vor. Die Vorschau im Tab **Profil** zeigt dir die Einträge so, wie andere sie sehen.
 
@@ -106,8 +106,8 @@ Unter **Mehr** findest du:
 ## Verbergen, archivieren oder löschen
 
 - **Profil verbergen** ist der einfache Weg zurück: Der Link zeigt nichts mehr, nur dein Garten sieht das Profil noch. Du kannst es jederzeit wieder zeigen.
-- **Profil archivieren** (unter **Mehr**) ändert nicht, wer das Profil sieht; in deinem Garten ist es als Archiv gekennzeichnet. Nimmst du eine Pflanze aus dem Garten, geschieht das von selbst. Mit **Aus dem Archiv holen** machst du es rückgängig, solange die Pflanze im Garten ist.
-- **Profil löschen** (unter **Mehr**, nur Leitung) ist endgültig. Du tippst die Adresse des Profils ein und bestätigst, dass du es bist. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Die Adresse ist danach 90 Tage gesperrt.
+- **Profil archivieren** (unter **Mehr**) ändert nicht, wer das Profil sieht; in deinem Garten ist es als Archiv gekennzeichnet. Was danach dazukommt, erscheint nicht von selbst darauf, auch nicht, wenn du es zurückholst. Nimmst du eine Pflanze aus dem Garten, geschieht das von selbst. Mit **Aus dem Archiv holen** machst du es rückgängig, solange die Pflanze im Garten ist.
+- **Profil löschen** (unter **Mehr**, nur Leitung) ist endgültig. Du tippst die Adresse des Profils ein und bestätigst, dass du es bist. Die Pflanze, ihre Fotos und ihr Verlauf bleiben; was du im Verlauf freigegeben hast, ist danach nicht mehr freigegeben. Die Adresse ist danach 90 Tage gesperrt.
 
 ---
 
@@ -119,7 +119,7 @@ Der Tab nennt den Grund:
 - **Das Profil ist gesperrt.** Das war die Person, die deine Installation betreibt. Wende dich an sie. Die Sperre gilt auch für ein neues Profil derselben Pflanze.
 - **„Wir wissen nicht, ob das gespeichert wurde.“** Die Verbindung brach beim Speichern ab. Wähle **Noch einmal nachsehen**, dann zeigt der Tab die gespeicherte Stufe. Bist du unsicher, wähle **Profil verbergen**.
 
-Ein **pausiertes** Profil ist nicht verborgen: Wer es sehen durfte, sieht es weiter, auch neue Einträge aus dem Verlauf, die freigegeben sind. Mit **Fortsetzen** endet die Pause. Pausieren lässt sich ein Profil bisher nur [über die API](../reference/api-reference.md#pflanzen-profil).
+Ein **pausiertes** Profil ist nicht verborgen: Wer es sehen durfte, sieht es weiter. Was während der Pause dazukommt, erscheint nicht von selbst, auch später nicht; du kannst es im [Verlauf](plant-timeline.md#wer-sieht-einen-eintrag) einzeln freigeben. Mit **Fortsetzen** endet die Pause. Pausieren lässt sich ein Profil bisher nur [über die API](../reference/api-reference.md#pflanzen-profil).
 
 ---
 

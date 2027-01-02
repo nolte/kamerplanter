@@ -77,12 +77,16 @@ class PlantTimelinePage(BasePage):
             f"the row of {event_key} does not say {text!r}",
         )
 
-    def choose_who_sees(self, event_key: str, choice: str) -> None:
-        """Choose for one event: ``rule``, ``public`` or ``internal``. Needs a plant with a profile."""
+    def choose_who_sees(self, event_key: str, choice: str, *, confirms_texts: bool = False) -> None:
+        """Choose for one event: ``rule``, ``public`` or ``internal``. Needs a plant with a profile.
+
+        With ``confirms_texts`` the question about its texts has to come, and is answered with "keep".
+        """
         opens = (By.CSS_SELECTOR, f"button[data-testid='timeline-status-{event_key}']")
         option = (By.CSS_SELECTOR, f"[data-testid='event-visibility-{choice}']")
         save = (By.CSS_SELECTOR, "[data-testid='event-visibility-save']")
-        for locator in (opens, option, save):
+        keep = (By.CSS_SELECTOR, "[data-testid='identity-hints-keep']")
+        for locator in (opens, option, save, *([keep] if confirms_texts else [])):
             self.scroll_and_click(self.wait_for_element_clickable(locator), locator=locator)
         self.wait_for_element_hidden(self.VISIBILITY_DIALOG)
 

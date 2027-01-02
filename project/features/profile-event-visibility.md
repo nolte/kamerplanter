@@ -206,10 +206,10 @@ schieben. Nachweise: vitest `ToldEvents`, `TimelineVisibility`,
 `PublicEvents` und die axe-Tests; E2E TC-055-048 und TC-055-049 laufen im
 Nightly und sind bis dahin nur eingesammelt.
 
-**Offen: pausierte und archivierte Profile.** REQ-055 §9.5 verlangt, dass ein
-pausiertes Profil nichts von selbst Neues zeigt und ein archiviertes gar
-nichts Neues. Der Server beachtet den Status dabei nicht. Die Texte sagen, was
-er tut; die Entscheidung steht aus.
+**Pausierte und archivierte Profile.** Was entsteht, während ein Profil
+pausiert oder ein Archiv ist, erscheint weder durch eine Regel noch als eigene
+Handlung, auch nicht nach dem Fortsetzen (REQ-055 §9.5). Beide Hinweise im Tab
+sagen das; einzeln freigeben lässt es sich im Verlauf.
 
 ## Risks
 

@@ -83,7 +83,7 @@ Unter der Zeile steht, ob der Eintrag den Regeln folgt oder einzeln gewählt ist
 - **Zurzeit sieht nur dein Garten das Profil.** Der Eintrag erscheint, sobald andere das Profil sehen dürfen.
 - **Der Tag würde verraten, was das Profil nicht zeigt.** Das betrifft das Einpflanzen, das Entfernen und die Vermehrung, wenn dein Profil nicht zeigt, seit wann die Pflanze da ist oder wie lange sie gelebt hat.
 
-Nachgetragene Einträge erscheinen nie von selbst, du kannst sie aber einzeln freigeben. Gibst du einen Titel oder Bildtext mit frei, der nach einer Adresse oder einem Namen aussieht, fragt Kamerplanter nach.
+Nachgetragene Einträge erscheinen nie von selbst, du kannst sie aber einzeln freigeben. Eine Freigabe gilt für die Fotos, die der Eintrag dabei hatte: Kommt ein Foto dazu, gibst du ihn noch einmal frei. Gibst du einen Titel oder Bildtext mit frei, der nach einer Adresse oder einem Namen aussieht, fragt Kamerplanter nach.
 
 ---
 

@@ -83,7 +83,7 @@ Below the row it says whether the entry follows the rules or was chosen on its o
 - **At the moment only your garden sees the profile.** The entry appears as soon as others may see the profile.
 - **The day would reveal what the profile does not show.** This concerns planting, removal and propagation, if your profile does not show since when the plant has been here or how long it lived.
 
-Entries added later never appear by themselves, but you can release them one by one. If you also release a title or picture text that looks like an address or a name, Kamerplanter asks you.
+Entries added later never appear by themselves, but you can release them one by one. A release covers the photos the entry had: when a photo is added, you release it again. If you also release a title or picture text that looks like an address or a name, Kamerplanter asks you.
 
 ---
 

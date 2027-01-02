@@ -22,7 +22,8 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
   TC-055-048  ->  TC-055-048  Ein einzelnes Ereignis freigeben und zurücknehmen
                   partial: the entry added later is covered by the integration suite and a vitest
   TC-055-049  ->  TC-055-049  Regeln je Art von Ereignis: eigenes Foto sofort, Schalter, Regel, Standard
-                  partial: one grower; the name of another one in a title is covered by the integration suite
+                  partial: one grower; an address in a title is asked about like a name, and the name of another
+                  person is covered by the integration suite
 
 Every case has a plant of its own. The public page reads no session (test_req055_public_profile.py opens it without
 one), so these cases open it in the browser that created it.
@@ -524,6 +525,7 @@ def test_tc_055_020_deleting_a_profile_needs_its_address(
     profile.more("delete")
     dialog = profile.part("delete-dialog").text
     assert "Die Pflanze, ihre Fotos und ihr Verlauf bleiben." in dialog
+    assert "Was im Verlauf freigegeben ist, ist es danach nicht mehr." in dialog
     assert profile.part("delete-hide-instead").is_displayed()
     if app_mode == "full":
         profile.type_password(seed["password"])
@@ -680,3 +682,56 @@ def test_tc_055_049_a_rule_shows_a_kind_of_event_and_the_default_takes_it_back(
     profile.wait_for_preview_events(0)
     visitor.open(slug)
     assert visitor.events() == []
+
+
+def test_tc_055_049_a_title_with_an_address_is_asked_about_before_others_read_it(
+    visitor: PublicPlantPage,
+    timeline: PlantTimelinePage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    screenshot,
+) -> None:
+    """TC-055-049 — the title "Ostweg 3" is missing on the page until somebody confirms it for this event."""
+    key, _name, slug = shared_plant("public")
+    path = f"/plant-instances/{key}"
+    rules = _call(base_url, e2e_seed_data, "GET", f"{path}/identity/policy")
+    rules["rules"]["new_leaf"]["disclose"] = ["title"]
+    _call(
+        base_url,
+        e2e_seed_data,
+        "PUT",
+        f"{path}/identity/policy",
+        {
+            "rules": rules["rules"],
+            "show_own_actions_immediately": True,
+            "base_revision": rules["revision"],
+        },
+    )
+    _call(
+        base_url,
+        e2e_seed_data,
+        "POST",
+        f"{path}/diary",
+        {
+            "entry_type": "milestone",
+            "milestone_kind": "new_leaf",
+            "title": "Ostweg 3",
+            "text": "Am Fenster.",
+        },
+        expect=201,
+    )
+    events = _call(base_url, e2e_seed_data, "GET", f"{path}/timeline?event_types=new_leaf")["items"]
+    assert len(events) == 1, f"one new leaf must be recorded, the API lists {events}"
+    visitor.open(slug)
+    shown = visitor.events()
+    assert len(shown) == 1 and "Ein neues Blatt." in shown[0], f"TC-055-049: the page shows {shown}"
+    assert "Ostweg" not in shown[0], "TC-055-049: nobody confirmed the title yet"
+
+    timeline.open(key)
+    timeline.choose_who_sees(events[0]["key"], "public", confirms_texts=True)
+    screenshot("055_049_03_title", "Titel mit Adresse bestätigt")
+    visitor.open(slug)
+    shown = visitor.events()
+    assert len(shown) == 1 and "Ostweg 3" in shown[0], f"TC-055-049: the page shows {shown}"
+    assert "Am Fenster" not in shown[0], "TC-055-049: the text of the diary is never shown"

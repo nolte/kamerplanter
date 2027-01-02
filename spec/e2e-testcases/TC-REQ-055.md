@@ -1551,6 +1551,7 @@ Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schr
 3. Gärtner B legt ein „Neues Blatt“ mit einem Titel an, der den Namen von A enthält
 4. „Standard wiederherstellen"
 5. „Neue eigene Fotos und Meilensteine sofort zeigen" ausschalten (`policy-own-actions`) und ein weiteres Foto anlegen
+6. Den Titel für „Neues Blatt“ freigeben, einen Meilenstein „Neues Blatt“ mit dem Titel „Ostweg 3“ anlegen, ihn im Verlauf mit „Auf dem Profil zeigen“ freigeben und die Frage nach dem Text bestätigen (`identity-hints-keep`)
 
 **Erwartete Ergebnisse**:
 - Schritt 1: Foto und Meilenstein stehen sofort auf dem Profil, das Gießen nicht
@@ -1558,6 +1559,9 @@ Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schr
 - Schritt 3: Das Ereignis erscheint mit seinem Satz, der Titel fehlt
 - Schritt 4: Alle Regeln stehen auf dem Standard; einzeln gewählte Stufen bleiben
 - Schritt 5: Weder das neue Foto noch das aus Schritt 1 steht auf dem Profil
+- Schritt 6: Vor dem Bestätigen fehlt der Titel auf dem Profil, und die Frage nennt ihn; danach steht „Ostweg 3“ dort
+
+**Automatisierung**: teilweise (`tests/e2e/test_req055_plant_profile.py`), mit einem Gärtner. Automatisiert sind Schritt 1 (nur das Foto), 2 (für „Gießen“, ohne den Titel), 4 (ohne einzeln gewählte Stufen), 5 und 6. Schritt 3 braucht eine zweite Person; den Namen einer Person im Titel prüfen die Integrationstests des Backends (`test_plant_profile_events.py`).
 
 **Nachbedingungen**: Standard-Regeln
 
